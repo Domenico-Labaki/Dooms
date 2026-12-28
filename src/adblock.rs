@@ -3060,6 +3060,9 @@ mod tests {
     #[test]
     #[ignore]
     fn real_lists_block_as_in_the_matcher() {
+        // This test constructs sample Requests before it builds either engine.
+        // It must also work alone, without a previous test setting the resolver.
+        public_suffix::install();
         let rules = fs::read_to_string(std::env::var("MB_LISTS").unwrap()).unwrap();
         let mut urls = Vec::new();
         for (i, line) in rules.lines().enumerate() {
