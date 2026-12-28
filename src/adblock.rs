@@ -107,7 +107,7 @@ pub const MAX_COSMETIC_SELECTORS: usize = 3_000;
 /// Maximum size retained from user-supplied custom rules (256 KiB).
 pub const MAX_CUSTOM_RULES_BYTES: usize = 256 * 1024;
 
-/// Duration of a one-time temporary host bypass triggered from `gunwale://error`.
+/// Duration of a one-time temporary host bypass triggered from `axis://error`.
 pub const TEMP_ALLOW_DURATION: Duration = Duration::from_secs(30);
 
 /// Magic/version header for serialized [`RuleEngine`] snapshots.
@@ -1958,7 +1958,7 @@ impl AdBlocker {
     }
 
     /// Temporarily allows `host` (and its subdomains) for [`TEMP_ALLOW_DURATION`]
-    /// (30s) so `gunwale://error`'s "Allow and open original link this time"
+    /// (30s) so `axis://error`'s "Allow and open original link this time"
     /// bypasses blocking during redirects and subresource loads.
     pub fn allow_once_host(&self, host: &str) {
         self.allow_once_host_for(host, TEMP_ALLOW_DURATION);

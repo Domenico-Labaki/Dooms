@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Packages a portable Windows ZIP archive for Gunwale.
+    Packages a portable Windows ZIP archive for Axis.
 
 .PARAMETER Binary
-    Path to the compiled release gunwale.exe binary.
+    Path to the compiled release axis.exe binary.
 
 .PARAMETER OutDir
     Output directory where the portable ZIP archive will be written.
@@ -28,7 +28,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 
 if ([string]::IsNullOrWhiteSpace($Binary)) {
-    $Binary = Join-Path $RepoRoot "target\release\gunwale.exe"
+    $Binary = Join-Path $RepoRoot "target\release\axis.exe"
 }
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Join-Path $RepoRoot "dist"
@@ -64,29 +64,29 @@ if (-not (Test-Path -LiteralPath $readmeFile -PathType Leaf)) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $OutDirFull = (Resolve-Path -LiteralPath $OutDir).Path
 
-$bundleName = "gunwale-v$Version-windows-$Arch-portable"
+$bundleName = "axis-v$Version-windows-$Arch-portable"
 $zipPath = Join-Path $OutDirFull "$bundleName.zip"
-$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("gunwale-portable-" + [System.Guid]::NewGuid().ToString("N"))
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("axis-portable-" + [System.Guid]::NewGuid().ToString("N"))
 $stageDir = Join-Path $tempRoot $bundleName
 
 try {
     New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-    Copy-Item -LiteralPath $Binary -Destination (Join-Path $stageDir "gunwale.exe")
+    Copy-Item -LiteralPath $Binary -Destination (Join-Path $stageDir "axis.exe")
     Copy-Item -LiteralPath $licenseFile -Destination (Join-Path $stageDir "LICENSE")
     Copy-Item -LiteralPath $noticesFile -Destination (Join-Path $stageDir "THIRD-PARTY-NOTICES.md")
     Copy-Item -LiteralPath $readmeFile -Destination (Join-Path $stageDir "README.md")
 
     $portableTxt = @"
-Gunwale v$Version (Portable - Windows $Arch)
+Axis v$Version (Portable - Windows $Arch)
 ============================================================
 
 Quick Start
 -----------
 1. Extract this folder anywhere on your PC or USB drive.
-2. Run gunwale.exe.
+2. Run axis.exe.
 3. Optional: Launch a private browsing window with:
-     gunwale.exe --private
+     axis.exe --private
 
 Requirements
 ------------
@@ -95,13 +95,13 @@ Requirements
 
 Configuration & Profile Data
 ----------------------------
-Gunwale stores your settings, bookmarks, history, and WebView2
+Axis stores your settings, bookmarks, history, and WebView2
 profile in your user data directories:
-  %APPDATA%\Gunwale Project\Gunwale
-  %LOCALAPPDATA%\Gunwale Project\Gunwale
+  %APPDATA%\Axis Browser\Axis
+  %LOCALAPPDATA%\Axis Browser\Axis
 
 No installer or administrator privileges are required. To remove
-Gunwale, simply delete this extracted folder (and optionally the
+Axis, simply delete this extracted folder (and optionally the
 user data directories above).
 
 Verifying Your Download (SHA256)
@@ -113,7 +113,7 @@ same GitHub Release before running:
 
 More Information
 ----------------
-Repository & Releases: https://github.com/Hansolox80/gunwale
+Repository & Releases: https://github.com/Domenico-Labaki/Dooms
 License: MIT (see LICENSE; parts under other licenses are in THIRD-PARTY-NOTICES.md)
 "@
     [System.IO.File]::WriteAllText(

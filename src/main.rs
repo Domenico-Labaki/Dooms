@@ -9,28 +9,28 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use gunwale::app::{Browser, UserEvent, window_of};
-use gunwale::config::{self, Config, Paths, Session};
-use gunwale::favicons::{self, Fetcher, SharedFavicons};
-use gunwale::launch::{self, Launch, LaunchRequest};
-use gunwale::navigation;
-use gunwale::owner_only;
-use gunwale::private_mode::{self, Ending};
-use gunwale::storage::{self, StorageHandle, StorageThread};
-use gunwale::timemachine::library::Handle as TimeMachine;
-use gunwale::update_install::{self, Helper};
-use gunwale::platform::{self, MenuChoice};
-use gunwale::{autofill, branding, i18n, keys};
+use axis::app::{Browser, UserEvent, window_of};
+use axis::config::{self, Config, Paths, Session};
+use axis::favicons::{self, Fetcher, SharedFavicons};
+use axis::launch::{self, Launch, LaunchRequest};
+use axis::navigation;
+use axis::owner_only;
+use axis::private_mode::{self, Ending};
+use axis::storage::{self, StorageHandle, StorageThread};
+use axis::timemachine::library::Handle as TimeMachine;
+use axis::update_install::{self, Helper};
+use axis::platform::{self, MenuChoice};
+use axis::{autofill, branding, i18n, keys};
 use tao::event::{ElementState, Event, MouseButton, WindowEvent};
-use gunwale::webapps::{WebApp, WebApps};
-use gunwale::webview::ViewError;
+use axis::webapps::{WebApp, WebApps};
+use axis::webview::ViewError;
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::window::WindowId;
 
 fn init_logging() {
     use tracing_subscriber::filter::{LevelFilter, Targets};
     use tracing_subscriber::prelude::*;
-    // `RUST_LOG=debug`, or per module: `RUST_LOG=info,gunwale::storage=debug`.
+    // `RUST_LOG=debug`, or per module: `RUST_LOG=info,axis::storage=debug`.
     let filter = std::env::var("RUST_LOG")
         .ok()
         .and_then(|spec| spec.parse::<Targets>().ok())
@@ -265,7 +265,7 @@ fn main() {
     if !branding::FROM_STORE
         && let Some((plan, program)) = update_install::helper_plan(std::env::args_os().skip(1))
     {
-        if let Some(paths) = Paths::of_the_updater() {
+        if branding::VERIFIED_INSTALLS && let Some(paths) = Paths::of_the_updater() {
             update_install::run_helper(&plan, &program, &paths.data_dir);
         }
         return;
@@ -318,6 +318,7 @@ fn main() {
     if !branding::FROM_STORE
         && !request.private
         && request.app.is_none()
+        && branding::VERIFIED_INSTALLS
         && let Some(update) = update_install::take_staged(&paths.data_dir, &config.updates, &request.urls)
         && let Ok(helper) = update.start_helper()
     {

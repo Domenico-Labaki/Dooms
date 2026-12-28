@@ -3,16 +3,16 @@
 
 use std::path::Path;
 
-use gunwale::branding;
+use axis::branding;
 
 const MANIFEST: &str = include_str!("../packaging/windows/AppxManifest.xml");
 
 #[test]
-fn the_identity_is_the_one_of_partner_center() {
+fn the_package_uses_a_separate_axis_identity() {
     for text in [
-        r#"Name="AbstraktAgencia.Gunwale""#,
-        r#"Publisher="CN=306DA842-4463-4E3F-B513-76E8239B2EFC""#,
-        "<PublisherDisplayName>Abstrakt Agencia</PublisherDisplayName>",
+        r#"Name="DomenicoLabaki.Axis""#,
+        r#"Publisher="CN=Axis Browser""#,
+        "<PublisherDisplayName>Axis Browser</PublisherDisplayName>",
         &format!("<DisplayName>{}</DisplayName>", branding::APP_NAME),
         r#"<rescap:Capability Name="runFullTrust" />"#,
         r#"<uap3:Protocol Name="http" "#,
@@ -24,7 +24,7 @@ fn the_identity_is_the_one_of_partner_center() {
 
 #[test]
 fn each_language_of_the_browser_is_listed() {
-    for (code, _) in gunwale::i18n::available_languages() {
+    for (code, _) in axis::i18n::available_languages() {
         assert!(MANIFEST.contains(&format!("<Resource Language=\"{code}")), "{code}");
     }
 }

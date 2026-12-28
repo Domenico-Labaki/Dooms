@@ -4,11 +4,11 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use gunwale::adblock::{self, ContentFilter, ResourceType, RuleEngine};
-use gunwale::config::{Config, KeywordEngine, Search, Session, read_config};
-use gunwale::ipc::{self, Capability};
-use gunwale::vault::{PasswordEntry, Vault};
-use gunwale::{
+use axis::adblock::{self, ContentFilter, ResourceType, RuleEngine};
+use axis::config::{Config, KeywordEngine, Search, Session, read_config};
+use axis::ipc::{self, Capability};
+use axis::vault::{PasswordEntry, Vault};
+use axis::{
     autocomplete, autofill, downloads, favicons, migration, navigation, page_scripts, privacy, protocol,
     release_notes, startup, tabs, updater, userscripts, vault,
 };
@@ -65,7 +65,7 @@ impl Random {
 }
 
 const PIECES: &[&str] = &[
-    "https://", "http://", "HTTPS://", "wss://", "ftp://", "file:///", "data:", "javascript:", "gunwale://", "://", ":", "/", "//", "\\",
+    "https://", "http://", "HTTPS://", "wss://", "ftp://", "file:///", "data:", "javascript:", "axis://", "://", ":", "/", "//", "\\",
     "?", "#", "@", "&", "=", "%", "%2", "%C3", "%C3%A9", "%00", "%zz", "+", ".", "..", "-", "_", "~", "*", "|", "||", "^", "$", "!", "@@", "##",
     "#@#", "$third-party", "$domain=", "a", "b", "example.com", "www.", "co.uk", "com.br", "xn--", "xn--p1ai", "localhost", "127.0.0.1", "[::1]",
     "[", "]", "(", ")", "{", "}", "<", ">", "\"", "'", "`", ",", ";", " ", "\t", "\r", "\n", "\r\n", "\0", "\u{1b}", "é", "ã", "ß", "İ", "漢", "字", "🚢",

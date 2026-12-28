@@ -133,6 +133,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "axis"
+version = "0.1.0-beta.1"
+dependencies = [
+ "adblock",
+ "addr",
+ "aes-gcm",
+ "base64 0.22.1",
+ "block2",
+ "directories",
+ "dispatch2",
+ "gtk",
+ "image",
+ "javascriptcore-rs",
+ "libc",
+ "miniz_oxide 0.9.1",
+ "muda",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "objc2-web-kit",
+ "percent-encoding",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tao",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "ureq",
+ "url",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
+ "windows-core",
+ "windows-sys 0.60.2",
+ "wry",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1136,48 +1178,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "gunwale"
-version = "1.0.0-beta.8"
-dependencies = [
- "adblock",
- "addr",
- "aes-gcm",
- "base64 0.22.1",
- "block2",
- "directories",
- "dispatch2",
- "gtk",
- "image",
- "javascriptcore-rs",
- "libc",
- "miniz_oxide 0.9.1",
- "muda",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-foundation",
- "objc2-quartz-core",
- "objc2-web-kit",
- "percent-encoding",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tao",
- "tempfile",
- "tracing",
- "tracing-subscriber",
- "ureq",
- "url",
- "webkit2gtk",
- "webview2-com",
- "windows",
- "windows-core",
- "windows-sys 0.60.2",
- "wry",
 ]
 
 [[package]]

@@ -367,6 +367,10 @@ impl Browser {
 
     /// "Update and restart", or "Try again".
     pub(super) fn install_update(&mut self) {
+        if !update_install::supported() {
+            self.open_update_release();
+            return;
+        }
         if self.is_private() {
             return;
         }

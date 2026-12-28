@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gunwale::config::Config;
-use gunwale::i18n;
+use axis::config::Config;
+use axis::i18n;
 use serde_json::Value;
 
 fn files(dir: &Path, found: &mut Vec<PathBuf>) {

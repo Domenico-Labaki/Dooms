@@ -1,4 +1,4 @@
-//! Product identity for Gunwale.
+//! Product identity for Axis.
 //!
 //! Every user-visible or on-disk reference to the product identity comes from
 //! this module. The UI never hard-codes the name either: it receives it through
@@ -6,19 +6,19 @@
 //! the `{app}` placeholder.
 
 /// Human-readable product name shown in the window title and UI.
-pub const APP_NAME: &str = "Gunwale";
+pub const APP_NAME: &str = "Axis";
 
 /// Reverse-DNS application identifier (used for OS integration).
-pub const APP_ID: &str = "dev.gunwale.Browser";
+pub const APP_ID: &str = "io.github.DomenicoLabaki.Axis";
 
-/// Scheme used for internal pages, e.g. `gunwale://settings`.
-pub const PROTOCOL_SCHEME: &str = "gunwale";
+/// Scheme used for internal pages, e.g. `axis://settings`.
+pub const PROTOCOL_SCHEME: &str = "axis";
 
 /// Directory name used under the OS config/data directories.
-pub const CONFIG_DIR_NAME: &str = "Gunwale";
+pub const CONFIG_DIR_NAME: &str = "Axis";
 
 /// Organisation segment used by `directories::ProjectDirs` (macOS / Windows).
-pub const ORGANIZATION: &str = "Gunwale Project";
+pub const ORGANIZATION: &str = "Axis Browser";
 
 /// Qualifier segment used by `directories::ProjectDirs` (macOS bundle style).
 pub const QUALIFIER: &str = "dev";
@@ -30,7 +30,7 @@ pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FROM_STORE: bool = cfg!(feature = "store");
 
 /// Release codename shown on the About page and metadata.
-pub const CODENAME: &str = "Keel";
+pub const CODENAME: &str = "Spindle";
 
 /// Compact human-facing version derived from a semver string:
 /// `"1.0.0-beta.2"` -> `"1.0-b2"`, `"1.0.0-rc.1"` -> `"1.0-rc1"`,
@@ -69,9 +69,9 @@ pub fn display_version() -> String {
     format_display_version(APP_VERSION)
 }
 
-/// Release channel name for `version` (`"Open Sea"` for pre-releases, `"Harbor"` for stable).
+/// Release channel name for `version` (`"Beta"` for pre-releases, `"Stable"` for stable).
 pub fn channel_name_for(version: &str) -> &'static str {
-    if version.contains('-') { "Open Sea" } else { "Harbor" }
+    if version.contains('-') { "Beta" } else { "Stable" }
 }
 
 /// Release channel name derived dynamically from [`APP_VERSION`].
@@ -80,13 +80,13 @@ pub fn channel_name() -> &'static str {
 }
 
 /// GitHub repository owner (used by the lightweight update checker and links).
-pub const REPO_OWNER: &str = "Hansolox80";
+pub const REPO_OWNER: &str = "Domenico-Labaki";
 
 /// GitHub repository name (used by the lightweight update checker and links).
-pub const REPO_NAME: &str = "gunwale";
+pub const REPO_NAME: &str = "Dooms";
 
 /// Source repository URL.
-pub const REPOSITORY_URL: &str = "https://github.com/Hansolox80/gunwale";
+pub const REPOSITORY_URL: &str = "https://github.com/Domenico-Labaki/Dooms";
 
 /// GitHub Releases API endpoint for checking the latest version.
 pub fn releases_api_url() -> String {
@@ -143,11 +143,15 @@ mod tests {
 
     #[test]
     fn channel_name_reflects_prerelease_state() {
-        assert_eq!(channel_name_for("1.0.0-beta.2"), "Open Sea");
-        assert_eq!(channel_name_for("1.0.0-rc.1"), "Open Sea");
-        assert_eq!(channel_name_for("1.0.0"), "Harbor");
-        assert_eq!(channel_name_for("1.0.1"), "Harbor");
+        assert_eq!(channel_name_for("1.0.0-beta.2"), "Beta");
+        assert_eq!(channel_name_for("1.0.0-rc.1"), "Beta");
+        assert_eq!(channel_name_for("1.0.0"), "Stable");
+        assert_eq!(channel_name_for("1.0.1"), "Stable");
         assert_eq!(channel_name(), channel_name_for(APP_VERSION));
-        assert_eq!(CODENAME, "Keel");
+        assert_eq!(CODENAME, "Spindle");
     }
 }
+
+/// A checksum served beside the payload cannot authenticate its publisher.
+/// Keep every executable path closed until release trust has been provisioned.
+pub const VERIFIED_INSTALLS: bool = false;

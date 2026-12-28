@@ -1,7 +1,7 @@
 //! Minimalist, privacy-respecting update checker with zero background daemon.
 //!
 //! * Never holds the start: the first check comes after the window is drawn.
-//! * With [`UpdatePrefs::auto_install`] (the default) one check at every start, and one every
+//! * With [`UpdatePrefs::auto_install`] one check at every start, and one every
 //!   24 hours (`CHECK_INTERVAL_SECS`) in windows that stay open for days. Without it, one every
 //!   24 hours at most. [`UpdatePrefs::auto_check`] turns all of it off. A check that failed (no
 //!   network) is tried again after `RETRY_SECS`.
@@ -351,7 +351,7 @@ impl Default for UpdatePrefs {
             last_checked: 0,
             etag: String::new(),
             skipped_version: String::new(),
-            auto_install: true,
+            auto_install: false,
             last_failed_auto_update_version: String::new(),
             last_failed_auto_update_reason: String::new(),
             cached_latest: None,
@@ -376,7 +376,7 @@ pub struct UpdateInfo {
 }
 
 impl UpdateInfo {
-    /// "Gunwale 1.0-b4 — Keel". The code name belongs to a line of versions (`major.minor`).
+    /// "Axis 1.0-b4 — Spindle". The code name belongs to a line of versions (`major.minor`).
     pub fn display_name(&self) -> String {
         let name = format!("{} {}", crate::branding::APP_NAME, crate::branding::format_display_version(&self.version));
         let same_line = SemVer::parse(&self.version)
@@ -760,25 +760,25 @@ mod tests {
     use std::net::TcpListener;
 
     #[test]
-    fn updates_install_themselves_unless_told_otherwise() {
+    fn updates_require_a_click_by_default() {
         // New profiles, and files of versions that did not know the setting.
         let old: UpdatePrefs = serde_json::from_str(r#"{"autoCheck":true,"skippedVersion":""}"#).unwrap();
         for prefs in [UpdatePrefs::default(), old] {
-            assert!(prefs.auto_install && prefs.is_automatic());
-            assert!(may_install_itself(&prefs, "1.0.0-beta.6", "1.0.0-beta.7"));
+            assert!(!prefs.auto_install && !prefs.is_automatic());
+            assert!(!may_install_itself(&prefs, "1.0.0-beta.6", "1.0.0-beta.7"));
             assert!(!may_install_itself(&prefs, "1.0.0-beta.6", "1.0.0-beta.6"));
         }
         let page = UpdatePrefs { auto_install: false, ..UpdatePrefs::default() };
         assert!(!UpdatePrefs::default().accept_choices(&page).auto_install, "the switch is a choice of the page");
         let no_checks = UpdatePrefs { auto_check: false, ..UpdatePrefs::default() };
         assert!(!may_install_itself(&no_checks, "1.0.0", "1.0.1"));
-        let skipped = UpdatePrefs { skipped_version: "1.0.1".into(), ..UpdatePrefs::default() };
+        let skipped = UpdatePrefs { auto_install: true, skipped_version: "1.0.1".into(), ..UpdatePrefs::default() };
         assert!(!may_install_itself(&skipped, "1.0.0", "1.0.1") && may_install_itself(&skipped, "1.0.0", "1.0.2"));
     }
 
     #[test]
     fn a_version_that_failed_is_not_tried_again_by_itself() {
-        let mut prefs = UpdatePrefs::default();
+        let mut prefs = UpdatePrefs { auto_install: true, ..Default::default() };
         prefs.remember_failure("1.0.0-beta.7", "helper-225".into());
         let saved = serde_json::to_string(&prefs).unwrap();
         assert!(saved.contains(r#""lastFailedAutoUpdateVersion":"1.0.0-beta.7""#), "{saved}");
@@ -923,7 +923,7 @@ mod tests {
     fn visible_update_respects_skipped_version() {
         let info = UpdateInfo {
             version: "0.2.0".into(),
-            release_url: "https://github.com/Hansolox80/gunwale/releases/tag/v0.2.0".into(),
+            release_url: "https://github.com/Domenico-Labaki/Dooms/releases/tag/v0.2.0".into(),
             published_at: "2026-01-01T00:00:00Z".into(),
             ..Default::default()
         };
@@ -946,7 +946,7 @@ mod tests {
     fn parse_github_release_cases() {
         let newer_json = serde_json::json!({
             "tag_name": "v0.2.0",
-            "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v0.2.0",
+            "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v0.2.0",
             "body": "One **bold** sentence.\n\n> **Channel:** x\n\n## Highlights\n- **Fast:** very.",
             "published_at": "2026-03-10T12:00:00Z"
         })
@@ -955,7 +955,7 @@ mod tests {
         match parse_github_release(&newer_json, "0.1.0", Some("\"etag-1\"".into())) {
             UpdateOutcome::UpdateAvailable { info, etag } => {
                 assert_eq!(info.version, "0.2.0");
-                assert_eq!(info.release_url, "https://github.com/Hansolox80/gunwale/releases/tag/v0.2.0");
+                assert_eq!(info.release_url, "https://github.com/Domenico-Labaki/Dooms/releases/tag/v0.2.0");
                 assert_eq!(info.tag, "v0.2.0");
                 assert_eq!(info.notes.summary, "One bold sentence.");
                 assert_eq!(info.notes.highlights[0].title, "Fast");
@@ -1002,28 +1002,28 @@ mod tests {
         let list_json = serde_json::json!([
             {
                 "tag_name": "v2.0.0",
-                "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v2.0.0",
+                "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v2.0.0",
                 "body": "Draft should be ignored",
                 "draft": true,
                 "prerelease": false
             },
             {
                 "tag_name": "v1.0.0-beta.2",
-                "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v1.0.0-beta.2",
+                "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v1.0.0-beta.2",
                 "body": "Beta 2",
                 "draft": false,
                 "prerelease": true
             },
             {
                 "tag_name": "v1.0.0-beta",
-                "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v1.0.0-beta",
+                "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v1.0.0-beta",
                 "body": "Beta 1",
                 "draft": false,
                 "prerelease": true
             },
             {
                 "tag_name": "v0.9.0",
-                "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v0.9.0",
+                "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v0.9.0",
                 "body": "Stable 0.9",
                 "draft": false,
                 "prerelease": false
@@ -1066,7 +1066,7 @@ mod tests {
         let only_pre = serde_json::json!([
             {
                 "tag_name": "v1.0.0-beta",
-                "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v1.0.0-beta",
+                "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v1.0.0-beta",
                 "draft": false,
                 "prerelease": true
             }
@@ -1106,11 +1106,11 @@ mod tests {
     fn mock_http_server_etag_200_and_304() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let endpoint = format!("http://{addr}/repos/Hansolox80/gunwale/releases/latest");
+        let endpoint = format!("http://{addr}/repos/Domenico-Labaki/Dooms/releases/latest");
 
         let server = std::thread::spawn(move || {
             let expected_etag = "\"mb-release-v020\"";
-            let payload = r#"{"tag_name":"v0.2.0","html_url":"https://github.com/Hansolox80/gunwale/releases/tag/v0.2.0","body":"Fast & light","published_at":"2026-04-01T00:00:00Z"}"#;
+            let payload = r#"{"tag_name":"v0.2.0","html_url":"https://github.com/Domenico-Labaki/Dooms/releases/tag/v0.2.0","body":"Fast & light","published_at":"2026-04-01T00:00:00Z"}"#;
             let mut saw_if_none_match = false;
             let mut saw_api_version = false;
             let mut saw_user_agent_repo = false;
@@ -1188,14 +1188,14 @@ mod tests {
     fn mock_http_404_on_latest_falls_back_to_releases_list() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let latest_url = format!("http://{addr}/repos/Hansolox80/gunwale/releases/latest");
-        let list_url = format!("http://{addr}/repos/Hansolox80/gunwale/releases?per_page=10");
+        let latest_url = format!("http://{addr}/repos/Domenico-Labaki/Dooms/releases/latest");
+        let list_url = format!("http://{addr}/repos/Domenico-Labaki/Dooms/releases?per_page=10");
 
         let server = std::thread::spawn(move || {
             let list_payload = serde_json::json!([
                 {
                     "tag_name": "v1.0.0-beta.2",
-                    "html_url": "https://github.com/Hansolox80/gunwale/releases/tag/v1.0.0-beta.2",
+                    "html_url": "https://github.com/Domenico-Labaki/Dooms/releases/tag/v1.0.0-beta.2",
                     "body": "Pre-release only",
                     "draft": false,
                     "prerelease": true

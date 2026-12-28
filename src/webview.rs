@@ -55,7 +55,7 @@ use crate::tabs::{SplitOrientation, SplitView, TabId};
 use crate::timemachine::library::Handle;
 use crate::timemachine::store::from_hex;
 
-const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icons/gunwale-48.png");
+const WINDOW_ICON_PNG: &[u8] = include_bytes!("../assets/icons/axis-48.png");
 
 /// How long to wait for the engine of a copy that just closed, and between two tries.
 const PROFILE_BUSY_LIMIT: Duration = Duration::from_secs(10);

@@ -384,7 +384,7 @@ pub fn supported() -> bool {
     let known_profile = crate::config::Paths::resolve().is_some_and(|paths| {
         crate::config::Paths::of_the_updater().is_some_and(|own| own.data_dir == paths.data_dir)
     });
-    known_profile && detect().is_ok_and(|(install, _)| {
+    branding::VERIFIED_INSTALLS && known_profile && detect().is_ok_and(|(install, _)| {
         file_ending(install, std::env::consts::OS, std::env::consts::ARCH).is_some()
     })
 }
@@ -1223,17 +1223,17 @@ mod tests {
     }
 
     const NAMES: [&str; 11] = [
-        "Gunwale-v1.0.0-beta.4-linux-x86_64.AppImage",
-        "Gunwale-v1.0.0-beta.4-macos-arm64.dmg",
-        "Gunwale-v1.0.0-beta.4-macos-arm64.zip",
-        "Gunwale-v1.0.0-beta.4-macos-x86_64.dmg",
-        "Gunwale-v1.0.0-beta.4-macos-x86_64.zip",
-        "gunwale-v1.0.0-beta.4-linux-x86_64",
-        "gunwale-v1.0.0-beta.4-linux-x86_64.tar.gz",
-        "gunwale-v1.0.0-beta.4-windows-x64-portable.zip",
-        "gunwale-v1.0.0-beta.4-windows-x64-setup.exe",
-        "gunwale-v1.0.0-beta.4-windows-x64.exe",
-        "gunwale_1.0.0-beta.4_amd64.deb",
+        "Axis-v1.0.0-beta.4-linux-x86_64.AppImage",
+        "Axis-v1.0.0-beta.4-macos-arm64.dmg",
+        "Axis-v1.0.0-beta.4-macos-arm64.zip",
+        "Axis-v1.0.0-beta.4-macos-x86_64.dmg",
+        "Axis-v1.0.0-beta.4-macos-x86_64.zip",
+        "axis-v1.0.0-beta.4-linux-x86_64",
+        "axis-v1.0.0-beta.4-linux-x86_64.tar.gz",
+        "axis-v1.0.0-beta.4-windows-x64-portable.zip",
+        "axis-v1.0.0-beta.4-windows-x64-setup.exe",
+        "axis-v1.0.0-beta.4-windows-x64.exe",
+        "axis_1.0.0-beta.4_amd64.deb",
     ];
 
     fn sums(names: &[&str]) -> String {
@@ -1273,22 +1273,22 @@ mod tests {
     fn names_without_the_v_work_too() {
         let list = sums(&NAMES).replace("-v1", "-1");
         let name = pick(&list, Install::Program, "linux", "x86_64");
-        assert_eq!(name.as_deref(), Some("gunwale-1.0.0-beta.4-linux-x86_64"));
+        assert_eq!(name.as_deref(), Some("axis-1.0.0-beta.4-linux-x86_64"));
     }
 
     #[test]
     fn bad_checksum_lists_choose_nothing() {
         let ending = "-linux-x86_64";
-        let good = format!("{:064x} *gunwale-v1.0.0-beta.4-linux-x86_64", 7);
+        let good = format!("{:064x} *axis-v1.0.0-beta.4-linux-x86_64", 7);
         assert_eq!(choose_file(&good, "1.0.0-beta.4", ending).unwrap().1, format!("{:064x}", 7));
         for (list, why) in [
             (good.replace("beta.4", "beta.3"), "another release"),
             (good.replace("v1.0.0", "v11.0.0"), "another version with the same end"),
-            (good.replace("gunwale-", "../gunwale-"), "a path"),
-            (good.replace("gunwale-", "a b/gunwale-"), "a path with spaces"),
+            (good.replace("axis-", "../axis-"), "a path"),
+            (good.replace("axis-", "a b/axis-"), "a path with spaces"),
             (good[1..].to_string(), "a short checksum"),
             (good.replacen('0', "x", 1), "not a checksum"),
-            (format!("{good}\n{}", good.replace("gunwale", "other")), "two candidates"),
+            (format!("{good}\n{}", good.replace("axis", "other")), "two candidates"),
             (String::new(), "an empty list"),
         ] {
             assert_eq!(choose_file(&list, "1.0.0-beta.4", ending), None, "{why}");
@@ -1323,7 +1323,7 @@ mod tests {
         base
     }
 
-    const FILE: &str = "gunwale-v1.0.0-beta.4-linux-x86_64";
+    const FILE: &str = "axis-v1.0.0-beta.4-linux-x86_64";
     /// SHA-256 of "hello\n" (`echo hello | sha256sum`).
     const HELLO: &str = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03";
 
@@ -1595,7 +1595,7 @@ mod tests {
         };
         write_json(&dir.join(PLAN_FILE), &plan).unwrap();
         let prepared = Prepared { dir: dir.clone() };
-        let prefs = updater::UpdatePrefs::default();
+        let prefs = updater::UpdatePrefs { auto_install: true, ..Default::default() };
         let urls = ["https://a.test/".to_string()];
         assert_eq!(take_staged(tmp.path(), &prefs, &urls), None, "nobody left it for the next start");
         assert!(!has_leftovers(tmp.path()), "it waits for the person");
@@ -1612,7 +1612,7 @@ mod tests {
             |p: &mut updater::UpdatePrefs| p.auto_install = false,
             |p: &mut updater::UpdatePrefs| p.auto_check = false,
         ] {
-            let mut prefs = updater::UpdatePrefs::default();
+            let mut prefs = updater::UpdatePrefs { auto_install: true, ..Default::default() };
             change(&mut prefs);
             prepared.stage();
             assert_eq!(take_staged(tmp.path(), &prefs, &[]), None);

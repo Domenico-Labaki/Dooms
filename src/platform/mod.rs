@@ -525,7 +525,7 @@ pub enum TabSignal {
     /// The engine shows its own error page (WebView2). The "finished" event of that load comes
     /// next, like that of a good page, and `NavigationFailed` only after it.
     EngineErrorPage,
-    /// A top-level HTTP(S) navigation failed (non-canceled); show `gunwale://error`.
+    /// A top-level HTTP(S) navigation failed (non-canceled); show `axis://error`.
     NavigationFailed {
         url: String,
         code: String,
