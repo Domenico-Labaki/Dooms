@@ -2,11 +2,19 @@
 
 # Axis
 
-A Windows browser for switching between classes, projects and personal browsing without sorting tabs and bookmarks twice. Built in Rust on [Gunwale](https://github.com/Hansolox80/gunwale) and the Chromium-based WebView2 runtime.
+A lightweight desktop browser for **Linux, Windows and macOS**, in development. Switch between classes, projects and personal browsing without sorting tabs and bookmarks twice. Axis builds on [Gunwale](https://github.com/Hansolox80/gunwale) in Rust.
 
-**Development build · 0.1.0-beta.1 · Windows x64**
+**Development preview · 0.1.0-beta.1**
 
-This branch contains the first working build. Public release qualification is still open. The Windows packages are unsigned. Use a separate test profile for evaluation.
+Windows x64 is the first test build. The packages are unsigned and the public beta is pending. Use a separate test profile for evaluation.
+
+| Platform target | Native engine | Current status |
+|---|---|---|
+| Linux | WebKitGTK | Axis packaging and platform testing pending |
+| Windows | Chromium via WebView2 | Portable ZIP and installer tested |
+| macOS | WebKit via WKWebView | Axis app bundle and platform testing pending |
+
+Axis uses the system web engine to keep downloads small. Each platform needs its own checks for site compatibility, filtering, isolated profiles, assistant permissions and performance against Gunwale on the same OS. The first Windows measurements do not establish performance on Linux or macOS.
 
 ![Axis running on Windows with the Development Space and the assistant docked on the right](assets/axis-windows.png)
 
@@ -21,7 +29,7 @@ Shared Spaces use the same sign-ins, history and site storage. For separate site
 
 [See the same build with the assistant closed](assets/axis-new-tab.png)
 
-## Run locally
+## Run the Windows preview
 
 Install the Rust MSVC toolchain, Windows C++ build tools, Windows SDK and Microsoft Edge WebView2 Runtime. In a Windows PowerShell terminal at the repository root, build both executables and launch with a new test profile.
 
@@ -59,9 +67,9 @@ flowchart TB
   IPC --> S["Window and Space state"]
   S --> T["Active and suspended tabs"]
   S --> DB["Profile storage<br/>SQLite · sessions · preferences"]
-  T --> WV["WebView2 site views"]
+  T --> WV["System web views via Wry<br/>WebKitGTK · WebView2 · WKWebView"]
   WV --> F["Native request filtering"]
-  S --> I["Isolated window<br/>Separate profile and WebView2 directory"]
+  S --> I["Isolated profile window<br/>Currently implemented on Windows"]
   IPC --> A["Task and source checks"]
   A --> R["Public text reader"]
   A --> P["Excerpt preview and one-time approval"]
