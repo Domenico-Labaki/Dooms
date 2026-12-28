@@ -28,7 +28,7 @@ exe=Path(sys.argv[1]).resolve(strict=True)
 if exe.name.lower() != "axis.exe" or not exe.with_name("axis-agent.exe").is_file():
     raise SystemExit("Use a compiled Axis build with the agent helper beside it")
 script=Path(__file__).with_suffix(".ps1")
-for method in ["isolated", "read", "mcp"]:
+for method in ["isolated", "read", "mcp", "offline"]:
     records={}
     with ThreadingHTTPServer(("127.0.0.1",0),Handler) as http:
         threading.Thread(target=http.serve_forever,daemon=True).start()
@@ -38,6 +38,11 @@ for method in ["isolated", "read", "mcp"]:
         conf.mkdir(parents=True)
         cfg=dict(language="en",version=2,onboardingCompleted=True,appearance=dict(layout="sidebarLeft",theme="default-dark"),
                  updates=dict(autoCheck=False,autoInstall=False),adblock=dict(enabled=True,autoUpdateLists=False))
+        if method=="offline":
+            tools=profile/"fixture-only"
+            tools.mkdir()
+            fixture=Path(__file__).with_name("axis_protocol_fixture.rs")
+            subprocess.run(["rustc","--edition","2024",str(fixture),"-o",str(tools/"codex.exe")],check=True)
         if method=="isolated":
             isolated=profile/"data/profiles/space-4/config"
             isolated.mkdir(parents=True)

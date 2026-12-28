@@ -448,6 +448,20 @@ Section "$(SecCoreTitle)" SecCore
   SetOutPath "$INSTDIR"
 
   Call MoveOldProgram
+  !ifdef AGENT_BINARY
+    ; Save the matched pair. Do not let a busy helper cause a partial upgrade.
+    Delete "$INSTDIR\axis-agent.exe.old"
+    ${If} ${FileExists} "$INSTDIR\axis-agent.exe"
+      ClearErrors
+      Rename "$INSTDIR\axis-agent.exe" "$INSTDIR\axis-agent.exe.old"
+      ${If} ${Errors}
+        Call RestoreBrowser
+        SetErrorLevel 3
+        Abort
+      ${EndIf}
+    ${EndIf}
+  !endif
+  ClearErrors
   File "/oname=${APP_EXE}" "${BINARY}"
   ${If} ${Errors}
     ; Not written, or removed by an antivirus in the same moment.
@@ -455,10 +469,15 @@ Section "$(SecCoreTitle)" SecCore
     SetErrorLevel 4
     Abort
   ${EndIf}
-  Call DropOldProgram
   !ifdef AGENT_BINARY
     File "/oname=axis-agent.exe" "${AGENT_BINARY}"
+    ${If} ${Errors}
+      Call RestoreOldProgram
+      SetErrorLevel 4
+      Abort
+    ${EndIf}
   !endif
+  Call DropOldProgram
   File "/oname=LICENSE" "${LICENSE_FILE}"
   File "/oname=THIRD-PARTY-NOTICES.md" "${NOTICES_FILE}"
   File "/oname=axis.ico" "${ICON_FILE}"
@@ -566,6 +585,14 @@ Function MoveOldProgram
 FunctionEnd
 
 Function RestoreOldProgram
+  ${If} ${FileExists} "$INSTDIR\axis-agent.exe.old"
+    Delete "$INSTDIR\axis-agent.exe"
+    Rename "$INSTDIR\axis-agent.exe.old" "$INSTDIR\axis-agent.exe"
+  ${EndIf}
+  Call RestoreBrowser
+FunctionEnd
+
+Function RestoreBrowser
   ${If} ${FileExists} "$INSTDIR\${APP_EXE}.old"
     Delete "$INSTDIR\${APP_EXE}"
     Rename "$INSTDIR\${APP_EXE}.old" "$INSTDIR\${APP_EXE}"
@@ -573,13 +600,12 @@ Function RestoreOldProgram
   ClearErrors
 FunctionEnd
 
-; The browser removes the old program at its next start, when it is allowed to. For an installation
-; for everyone it is not, so Windows does it at the next start of the computer.
+; /REBOOTOK can delete an unlocked file immediately. Keep one previous version
+; for rollback in either install mode. The next upgrade replaces the backup.
 Function DropOldProgram
   ${If} $UpdateMode != "1"
     Delete "$INSTDIR\${APP_EXE}.old"
-  ${ElseIf} $Mode == "AllUsers"
-    Delete /REBOOTOK "$INSTDIR\${APP_EXE}.old"
+    Delete "$INSTDIR\axis-agent.exe.old"
   ${EndIf}
   ClearErrors
 FunctionEnd
@@ -597,6 +623,7 @@ Function RollBack
     ${EndIf}
     Call RestoreOldProgram
     ${If} ${FileExists} "$INSTDIR\${APP_EXE}.old"
+    ${OrIf} ${FileExists} "$INSTDIR\axis-agent.exe.old"
       SetErrorLevel 3
     ${Else}
       ${GetOptions} "$0" "/ROLLBACK=" $1
@@ -772,6 +799,7 @@ Section "Uninstall"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.md"
   Delete "$INSTDIR\axis.ico"
   Delete "$INSTDIR\axis-agent.exe"
+  Delete "$INSTDIR\axis-agent.exe.old"
   ${If} $EXEDIR != $INSTDIR
     Call un.RemoveFolder
   ${EndIf}

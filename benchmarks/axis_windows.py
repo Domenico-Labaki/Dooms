@@ -162,14 +162,16 @@ def measure(exe, case, dest, settle, timing_only=False):
                  performance=dict(hardwareAcceleration=True,restoreTabs=True))
     (cfg / "config.json").write_text(json.dumps(prefs))
     env = dict(os.environ, MB_PROFILE_DIR=str(profile), AXIS_PROFILE_DIR=str(profile))
-    count, awake = {"idle":(0,0), "simple":(1,1), "heavy":(1,1), "ten":(10,10), "saved":(50,5)}[case]
+    count, awake = {"idle":(0,0), "simple":(1,1), "heavy":(1,1), "ten":(10,10), "saved":(50,5), "wake":(2,1)}[case]
     with ThreadingHTTPServer(("127.0.0.1",0), Local) as server:
         server.reports = queue.Queue()
         server.many = awake > 1
         threading.Thread(target=server.serve_forever,daemon=True).start()
         kind = "heavy" if case == "heavy" else "simple"
         urls = [f"http://127.0.0.1:{server.server_port}/{kind}.html?{i}" for i in range(count)]
-        if count > awake:
+        if case == "wake":
+            (cfg/"session.json").write_text(json.dumps({"tabs":[{"url":urls[1], "title":"Wake probe"}]}))
+        elif count > awake:
             (cfg/"session.json").write_text(json.dumps({"tabs":[{"url":u} for u in urls[awake:]]}))
         start_utc = time.time_ns() / 1e6
         start = clock()
@@ -195,7 +197,22 @@ def measure(exe, case, dest, settle, timing_only=False):
                 item = reports[0]
                 row.update(page_ms=item["load"], startup_to_fcp_ms=round(item["origin"]+item["fcp"]-start_utc,2))
             row.update(loaded=len(reports), expected_tabs=count)
-            if not timing_only:
+            if case == "wake":
+                time.sleep(1.2)
+                if not server.reports.empty():
+                    raise RuntimeError("The saved page loaded before activation")
+                cmd=["pwsh", "-NoProfile", "-File", str(Path(__file__).with_name("axis_activate.ps1")), str(hwnd)]
+                invoked=int(subprocess.check_output(cmd,timeout=20).decode().strip())
+                report=server.reports.get(timeout=15)
+                if report["id"] != "?1" or "fcp" not in report or report["origin"] < invoked - 2:
+                    raise RuntimeError("Invalid wake timing")
+                row["wake_ms"]=round(report["origin"]+report["fcp"]-invoked,2)
+                row["activation_to_navigation_ms"]=round(report["origin"]-invoked,2)
+                row["navigation_to_paint_ms"]=round(report["fcp"],2)
+                row["loaded"]=awake=2
+                reports.append(report)
+                time.sleep(1)
+            elif not timing_only:
                 time.sleep(settle)
                 before,_ = snapshot(proc.pid)
                 t = clock()
@@ -244,7 +261,7 @@ def run():
     meta=dict(os=platform.platform(),cpu=platform.processor(),power=subprocess.check_output(
         ["powercfg","/getactivescheme"]).decode(errors="replace").strip(),
         webview=[p.name for p in (Path(os.environ["ProgramFiles(x86)"])/"Microsoft/EdgeWebView/Application").glob("[0-9]*")],
-        monitor=[user.GetSystemMetrics(i) for i in (0,1)],dpi=user.GetDpiForSystem(),settle=None if args.timing_only else args.settle,
+        monitor=[user.GetSystemMetrics(i) for i in (0,1)],dpi=user.GetDpiForSystem(),settle=None if args.timing_only or args.cases=="wake" else args.settle,
         hashes={e.name:hashlib.sha256(e.read_bytes()).hexdigest() for e in args.binaries},
         commit=subprocess.check_output(["git","rev-parse","HEAD"]).decode().strip(),
         filters="enabled, bundled lists, no network refresh")
@@ -253,8 +270,17 @@ def run():
     results=[]
     for case in args.cases.split(","):
         for n in range(args.runs):
-            for exe in args.binaries[::(-1 if n%2 else 1)]:
-                row=measure(exe.resolve(),case,dest,args.settle,args.timing_only)
+            # A disappearing child invalidates the whole pair. Retry both, preserving order.
+            for attempt in range(3):
+                try:
+                    pair=[measure(exe.resolve(),case,dest,args.settle,args.timing_only)
+                          for exe in args.binaries[::(-1 if n%2 else 1)]]
+                    break
+                except RuntimeError as error:
+                    if attempt == 2 or not str(error).startswith(("could not measure descendant", "process tree changed")):
+                        raise
+                    print("Discarding incomplete pair",case,n,str(error),flush=True)
+            for row in pair:
                 with (dest/"samples.jsonl").open("a") as f:
                     print(json.dumps(dict(row,run=n)),file=f)
                 print(case,n,{k:v for k,v in row.items() if k!="children"},flush=True)
@@ -262,7 +288,7 @@ def run():
     for exe in args.binaries:
         for case in args.cases.split(","):
             group=[r for r in results if r["exe"]==exe.name and r["case"]==case]
-            for key in ("window_ms","startup_to_fcp_ms","page_ms","private_mib","cpu_pct_core"):
+            for key in ("window_ms","startup_to_fcp_ms","page_ms","wake_ms","private_mib","cpu_pct_core"):
                 vals=[r[key] for r in group if key in r]
                 if vals:
                     print(exe.name,case,key,"median",statistics.median(vals),"stdev",round(statistics.pstdev(vals),2))

@@ -131,13 +131,15 @@ def try_mode(setup, work, everyone):
     (shell_folder(0x19 if everyone else 0x10) / f"{NAME}.lnk").unlink()
     # As in a real update: the program that waits for the end of the browser runs from the old file.
     old = folder / "axis.exe.old"
+    old_agent = folder / "axis-agent.exe.old"
     waiting = subprocess.Popen([folder / "axis.exe", "--apply-update", "nothing", folder / "axis.exe"], stdin=subprocess.PIPE, cwd=work)
     check(run(f'"{setup}" /S /UPDATE /{mode}') == 0, "updates itself")
     check([name for name, is_there in there().items() if not is_there] == ["desktop"],
           "in the same folder, without the shortcut that the person had removed")
-    check(old.exists(), "the program from before is there to go back to")
+    check(old.exists() and old_agent.exists(), "the previous browser and helper are available for rollback")
     check(run(f'"{setup}" /S /ROLLBACK=0.0.0 /{mode}') == 0 and not old.exists() and (folder / "axis.exe").exists()
-          and entry().get("DisplayVersion") == "0.0.0", "and it goes back")
+          and not old_agent.exists() and (folder / "axis-agent.exe").exists()
+          and entry().get("DisplayVersion") == "0.0.0", "the browser and helper roll back together")
     try:
         waiting.communicate(b"", timeout=30)
     except subprocess.TimeoutExpired:

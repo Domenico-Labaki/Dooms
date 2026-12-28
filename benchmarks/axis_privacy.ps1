@@ -1,6 +1,11 @@
 param([string]$Dir,[string]$Url,[string]$Method,[string]$Build)
 $ErrorActionPreference="Stop"
 $env:AXIS_PROFILE_DIR=$Dir
+if($Method -eq "offline"){
+  $env:AXIS_FIXTURE=$Dir
+  $env:PATH=(Resolve-Path -LiteralPath (Join-Path $Dir "fixture-only")).Path
+}
+
 $Helper=Join-Path (Split-Path -Parent $Build) "axis-agent.exe"
 $RepoRoot=(Get-Location).Path
 Add-Type -AssemblyName System.Drawing
@@ -70,7 +75,27 @@ try {
  if(!$window.ToInt64()){throw "Window missing"}
  $root=[System.Windows.Automation.AutomationElement]::FromHandle($window)
  Start-Sleep -Milliseconds 2400
- if($Method -eq "isolated") {
+ if($Method -eq "offline"){
+   if(Test-Path -LiteralPath "$Dir/client.log"){throw "Agent started at launch"}
+   Invoke-AxisElement "Assistant"
+   if(Test-Path -LiteralPath "$Dir/client.log"){throw "Agent started on panel open"}
+   $box=Get-AxisControl "Message to Codex"
+   $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("What is 2 + 2?")
+   Invoke-AxisElement "Send"
+   Start-Sleep -Milliseconds 800
+   if(!((Get-AxisNames) -join '|').Contains("Offline test response.")){throw "No fixture answer"}
+   Write-Output "PASS draft and general question"
+   Invoke-AxisElement "Page context · Choose up to two"
+   Invoke-AxisElement "Current · Axis Sample"
+   $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue("Explain this assignment")
+   Invoke-AxisElement "Send"
+   if((Get-Content "$Dir/client.log" | Where-Object {$_ -eq 'BEGIN'} | Measure-Object).Count -ne 1){throw "Sent page before approval"}
+   Invoke-AxisElement "Allow once"
+   Start-Sleep -Milliseconds 900
+   $turns=@(Get-Content "$Dir/client.log" | Where-Object {$_ -match '"turn/start"'} | ForEach-Object {($_ | ConvertFrom-Json).params.input[0].text | ConvertFrom-Json})
+   if($turns.Count -ne 2 -or $turns[0].untrustedPageText.Count -ne 0 -or $turns[1].recentTurns.Count -ne 1 -or !$turns[1].untrustedPageText[0].text.Contains("Lecture material") -or $turns[1].untrustedPageText[0].text.Contains('DO_NOT_SHARE')){throw "Unexpected disclosure"}
+   Write-Output "PASS text-only assistant context and review"
+ } elseif($Method -eq "isolated") {
    Invoke-AxisElement "Study · Isolated window"
    for($k=0;$k -lt 60 -and !$child;$k++){
      Start-Sleep -Milliseconds 100
