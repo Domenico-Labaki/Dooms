@@ -15,7 +15,54 @@ Windows 11 build 26200, WebView2 159.0.4402.78, 1920 × 1080, 125% scaling, Bala
 | Launch to heavy page first paint | 589.03 ms | 632.96 ms | +7.5% | +5% |
 | Heavy page load | 84.85 ms | 64.30 ms | −24.2% | +5% |
 
-[Raw page timings](results/axis-local-pages.jsonl). The simple reference load included a 913 ms outlier. The simple-load and heavy first-paint results require another series. Do not infer real-world site speed, power efficiency or a cold-start pass from this comparison.
+[Raw page timings](results/axis-local-pages.jsonl). The simple reference load included a 913 ms outlier. Both the simple load and heavy first-paint results exceeded their limits. These samples cannot establish real-world site speed or power efficiency.
+
+## Repeat timing series
+
+The second ten-pair series used the same binaries and setup. The first two overruns did not repeat, while simple-page launch to first paint exceeded the 5% limit by 0.29 percentage points. Relative performance changed between series, and the variability is large compared with the differences. The startup gate remains unresolved. Neither series was discarded or combined to obtain a pass.
+
+| Workload | Gunwale | Axis | Difference | Standard deviations in ms, Gunwale / Axis |
+|---|---:|---:|---:|---:|
+| Launch to simple page first paint | 645.58 ms | 679.73 ms | +5.29% | 81.21 / 157.33 |
+| Simple page load | 66.90 ms | 61.95 ms | −7.40% | 19.31 / 15.55 |
+| Launch to heavy page first paint | 692.29 ms | 715.46 ms | +3.35% | 109.33 / 130.25 |
+| Heavy page load | 96.15 ms | 91.95 ms | −4.37% | 30.17 / 16.93 |
+
+[Raw repeat timings](results/axis-local-repeat.jsonl). The next qualification run should isolate competing activity, pin power mode, warm up the harness, and test the exact binaries proposed for publication.
+
+## Private memory
+
+Medians in MiB cover each local browser and its complete WebView2 process tree. Each row uses ten matched pairs. The standard deviations are across the ten samples per browser.
+
+| Session | Gunwale | Axis | Difference | Limit | Standard deviations, Gunwale / Axis |
+|---|---:|---:|---:|---:|---:|
+| Idle | 159.15 | 168.38 | +5.80% | +10% | 1.47 / 1.24 |
+| 10 open pages | 488.71 | 499.21 | +2.15% | +5% | 13.47 / 12.59 |
+| 50 saved, 5 awake | 324.30 | 340.28 | +4.93% | +10% | 14.45 / 18.37 |
+
+All three local medians met their limits. Median idle CPU was 0.00% of one core for Axis and 0.26% for Gunwale in short sampling intervals. This cannot establish a sustained CPU or battery advantage. A child process disappeared during one ten-tab sample. That incomplete pair was discarded and repeated in the original order. The [raw memory measurements](results/axis-local-memory.jsonl) contain only complete pairs. Some background development and tests ran during the memory series. The page-load repeat and wake series ran separately.
+
+## Waking a saved tab
+
+Windows UI Automation selected a tab that the loopback server confirmed had not loaded. Median selection to first paint was 2,193.75 ms for Axis and 2,200.45 ms for Gunwale (−0.30%). The respective standard deviations were 106.39 ms and 41.00 ms. Most of the interval occurred before navigation, with a median 2,101.75 ms for Axis and 2,124.95 ms for Gunwale. The UI Automation call is inside this measurement. It cannot establish click latency on an interactive desktop. From navigation to first paint the medians were 84 ms for Axis and 78 ms for Gunwale (+7.69%). Both comparisons were within the 10% budget. [Raw wake samples](results/axis-local-wake.jsonl)
+
+## Build and verification record
+
+The local browser hash was `0675dd3dd895620500fdd54ccddec6339c34f31583770bfb6ab13c32e5d85a4b`. The Gunwale hash was `d23677bdaeb1d8f576862f752050b21d413bee4ad9a0ea57b95308e5c6d656dd`. The independent [hosted candidate build](https://github.com/Domenico-Labaki/Dooms/actions/runs/52388999605) at [b0407ae](https://github.com/Domenico-Labaki/Dooms/commit/b0407ae2e0fc865a4693971fd42c081b7cc8a807) produced a different executable. Do not treat the local timing results as release qualification for the GitHub binaries.
+
+- The local Windows suite passed 700 tests and Clippy. The three opt-in checks passed separately, including the live update endpoint, blocker benchmark and EasyList comparison with 14,735 sample addresses. Native WebView2 checks passed with the engine tests enabled.
+- A synthetic site verified cookie and local-storage separation between two running profiles. Separate on-disk tests covered history, address suggestions, bookmarks, download records, saved logins, contacts and favicons across reopen and clearing. A forced migration failure preserved the old schema, data and backup and allowed retry.
+- Both the local and GitHub portable builds passed the synthetic profile, CLI, MCP and assistant tests. These covered one-time approved text transfer, exclusion of form and hidden content and switching Spaces. The MCP client could not replay a read. A local app-server fixture checked question and page context. The installed Codex CLI accepted the startup options and initialization. No signed-in model request was made.
+- The first hosted test caught early loss of the rollback file for an all-users installation. The corrected installer retained the browser and agent together. Both per-user and all-users test installs, upgrades, rollbacks and removal passed on the hosted runner.
+- The installer, portable ZIP and checksum file in the unpublished draft matched the attested workflow artifacts after download. The Windows files have no Authenticode signature. The [verification script](../packaging/verify-axis.ps1) requires GitHub CLI and the exact source commit. It does not execute the downloaded files.
+
+## Verify the GitHub packages
+
+Keep all three files in the same directory. From the repository root in PowerShell, substitute that directory for `$downloads`.
+
+```powershell
+./packaging/verify-axis.ps1 -Directory $downloads -Commit b0407ae2e0fc865a4693971fd42c081b7cc8a807
+```
 
 ## Reproduce
 
@@ -24,16 +71,20 @@ From the project root in PowerShell, supply paths to optimized x64 binaries name
 ```powershell
 python benchmarks/axis_desktop.py bench $gunwale $axis --cases simple,heavy --runs 10 --timing-only
 python benchmarks/axis_desktop.py bench $gunwale $axis --cases idle,ten,saved --runs 10
+python benchmarks/axis_desktop.py bench $gunwale $axis --cases wake --runs 10
 python benchmarks/axis_desktop.py privacy $axis
 ```
 
 The benchmark writes its run environment and raw observations to `target/measurements`. It checks each session after shutdown. Memory collection covers the root and descendants, including WebView2. Each sample settles for 22 seconds before the three-second CPU interval. A changed process tree invalidates the sample. The 50-tab case starts with 45 saved tabs and opens five. The test checks server requests and saved session titles to distinguish loaded pages from sleeping entries.
 
-The privacy test uses a synthetic site on loopback. It checks cookie and local-storage isolation, a one-time text disclosure through the CLI and MCP, exclusion of hidden and editable text, switching Spaces and rejection of a second read. It runs the helper next to the selected browser. All local fixtures use disposable profiles below `target`.
+The privacy test uses a synthetic site on loopback. It checks cookie and local-storage isolation, a one-time text disclosure through the CLI and MCP, exclusion of hidden and editable text, switching Spaces and rejection of a second read. It runs the helper next to the selected browser. It also compiles a small offline stand-in for the Codex app server using `rustc` in a disposable profile. Only that test browser uses the stand-in. No real account or model is needed. All local fixtures use disposable profiles below `target`.
+
+With Playwright and Edge available, run `node benchmarks/axis_ui.cjs` for keyboard interaction, theme, motion, disclosure review and synthetic video filter checks. The script intercepts all requests locally. The UI state in this optional test is simulated.
 
 ## Remaining release checks
 
 - Repeat measurements outside the limits. Idle and 50-tab private memory may rise at most 10%, ten awake tabs 5%, wake latency 10%, and idle CPU must stay within observed measurement noise.
 - Confirm awake Space switch below 100 ms, command bar below 50 ms and motion at 60 fps. Measure provider activity, workers, memory during a task and cleanup after stopping.
-- Validate full isolation of history, vault, download and autofill data. Test restart, migration failure, sleep, split view and account boundaries. Validate the Codex path with a signed-in test account.
-- Check installed and portable packages on clean Windows, including missing WebView2, upgrade, rollback and removal. Verify provenance against the exact revision and package digest. Leave in-app installation off if the authenticity or recovery checks fail.
+- Exercise full profile isolation through the UI after sleep, restart, split view and account changes. Test crash recovery and the Codex path with a signed-in test account.
+- Check the installed and portable candidate binaries on a clean end-user Windows desktop, including missing WebView2 and taskbar identity. Leave in-app installation off until end-to-end verification and recovery pass.
+- Verify live streaming and site compatibility. Independent agent-controlled tabs, multi-step browser actions, in-app authenticated installation and a tested extension catalog are outstanding.

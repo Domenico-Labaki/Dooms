@@ -6,7 +6,7 @@ A Windows browser for switching between classes, projects and personal browsing 
 
 **Development build · 0.1.0-beta.1 · Windows x64**
 
-This branch contains the first working build. Public release qualification is still open. Local packages are unsigned. Use a separate test profile for evaluation.
+This branch contains the first working build. Public release qualification is still open. The Windows packages are unsigned. Use a separate test profile for evaluation.
 
 ![Axis running on Windows with the Development Space and the assistant docked on the right](assets/axis-windows.png)
 
@@ -84,7 +84,7 @@ cargo test --locked --test engine
 
 See the [Windows measurements and release gates](benchmarks/AXIS.md) and [candidate notes](packaging/release-notes.md). Automatic checks point at [Axis releases](https://github.com/Domenico-Labaki/Dooms/releases). In-app installation stays disabled while authenticated update verification and rollback are unqualified.
 
-Before running a distributed file, compare `Get-FileHash -Algorithm SHA256 .\<filename>` with the matching SHA256SUMS.txt entry. For a future attested GitHub build, also run `gh attestation verify .\<filename> --repo Domenico-Labaki/Dooms` and verify the source commit and workflow. Local hashes check file integrity only. Windows may warn about unknown publishers on unsigned builds.
+The [Windows candidate workflow](https://github.com/Domenico-Labaki/Dooms/actions/runs/52388999605) produced an attested ZIP, installer and SHA256SUMS.txt. To verify all three without launching the browser, follow the [verification instructions](benchmarks/AXIS.md#verify-the-github-packages). Local builds have different hashes. Windows may warn about unknown publishers on unsigned builds.
 
 ## Credits
 
