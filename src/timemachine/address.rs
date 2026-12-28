@@ -86,7 +86,7 @@ fn without_secrets(query: &str) -> String {
     let name = |pair: &str| pair.split('=').next().unwrap_or_default().to_ascii_lowercase();
     // An answer of a login: `code` alone is a word that shops use too.
     let answer = query.split('&').any(|pair| name(pair) == "state");
-    let kept = |pair: &&str| !pair.is_empty() && !is_secret(&name(pair)) && !(answer && matches!(name(pair).as_str(), "code" | "state"));
+    let kept = |pair: &&str| !(pair.is_empty() || is_secret(&name(pair)) || answer && matches!(name(pair).as_str(), "code" | "state"));
     query.split('&').filter(kept).collect::<Vec<_>>().join("&")
 }
 

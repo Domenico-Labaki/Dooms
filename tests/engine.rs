@@ -73,14 +73,15 @@ fn strict_site(view: &WebView) {
 }
 
 /// How many of the two sheets for `#a` a style element gets in, and how many `style` does.
+// Borders snap to physical pixels at 125% scaling. Padding measures CSS units.
 fn styled() -> String {
     let sheet = |name, css| style(name, css, false);
     format!(
-        "(function(){{function width(){{return parseFloat(getComputedStyle(document.getElementById('a')).borderTopWidth);}}\
-         var s=document.createElement('style');s.textContent='#a{{border-top:5px solid}}';document.head.appendChild(s);\
+        "(function(){{function width(){{return parseFloat(getComputedStyle(document.getElementById('a')).paddingTop);}}\
+         var s=document.createElement('style');s.textContent='#a{{padding-top:5px}}';document.head.appendChild(s);\
          var all=[width()];{};all.push(width());{};all.push(width());return all;}})()",
-        sheet("one", "#a{border-top:1px solid"),
-        sheet("two", "#a{border-top:2px solid}"),
+        sheet("one", "#a{padding-top:1px"),
+        sheet("two", "#a{padding-top:2px}"),
     )
 }
 

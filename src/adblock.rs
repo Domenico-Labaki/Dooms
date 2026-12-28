@@ -2213,6 +2213,18 @@ impl AdBlocker {
         self.with_engine(|e| e.as_engine()?.cosmetic_rules_for_elements(page_url, classes, ids))?.map(|(css, _)| css)
     }
 
+    /// A manual policy test sends no request and never changes the counters.
+    pub fn preview_script(&self, url: &str, page: &str) -> Option<bool> {
+        if self.is_inactive_on(page) || self.is_temporarily_allowed(url) {
+            return Some(false);
+        }
+        if !self.is_ready() {
+            self.load();
+            return None;
+        }
+        self.with_engine(|engine| engine.should_block(url, page, ResourceType::Script))
+    }
+
     /// Returns true (and counts it) if the request must be blocked.
     /// `source_url` is the page that made the request.
     pub fn check(&self, url: &str, source_url: &str, kind: ResourceType) -> bool {

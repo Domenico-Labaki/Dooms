@@ -456,7 +456,7 @@
       if (on[p[0]] && !except[p[1]]) m.active.push(MB.t(p[2]));
       if (m.host && p[1] && (on[p[0]] || except[p[1]])) m.fields.push(p[1]);
     });
-    m.key = [m.state, m.host, m.fields.join()].join("|");
+    m.key = [m.state, m.host, m.fields.join(),content.picking,content.picked,content.undoPick].join("|");
     return m;
   }
 
@@ -508,6 +508,26 @@
         }));
       }
       body.appendChild(actions);
+      if (on && content.canPick) {
+        var pick = el("div", "actions");
+        function option(title, action) {
+          pick.appendChild(button("btn", title, function () {
+            MB.send({cmd:"pickElement", action:action});
+          }));
+        }
+        if (content.picked) {
+          body.appendChild(el("p", "note", content.picked));
+          option("Save rule", "apply");
+        } else if (content.picking) {
+          option("Review selection", "review");
+        } else {
+          body.appendChild(el("p","note","Pick an element on the page, then reopen the shield to review it."));
+          option("Pick element", "begin");
+        }
+        if (content.picking) option("Cancel", "cancel");
+        else if (content.undoPick) option("Undo last pick", "undo");
+        body.appendChild(pick);
+      }
     }
     refs.refused.row.append(refs.refused.text, button("btn", MB.t("overlay.shieldWindowOpen"), function () {
       MB.send({ cmd: "openRefusedWindow" });
@@ -890,6 +910,31 @@
     refs.rows = [];
     refs.results.textContent = "";
 
+    if (content.command) {
+      function destination(title, input, detail, image) {
+        tabRow({ title: title, url: input }, siteIcon(image, icon("search")), el("span", "row-detail", detail),
+          function () { MB.send({ cmd: "navigate", input: input }); });
+      }
+      if (content.canAsk && /^@ask(?:\s|$)/i.test(query.trim())) {
+        var prompt = query.trim().slice(4).trim();
+        tabRow({title: prompt || "Ask Codex"}, icon("search"), el("span","row-detail","Draft in Assistant"),
+          function () { MB.send({cmd:"composeAssistant",prompt:prompt}); });
+      } else if (query.trim()) destination(query, query, MB.t("chrome.addressPlaceholder"));
+      var commands = [
+        [MB.t("chrome.settings"), content.settings],
+        [MB.t("chrome.bookmarks"), content.bookmarks],
+        [MB.t("chrome.downloads"), content.downloads],
+        [MB.t("history.title"), content.history]
+      ];
+      commands.forEach(function (pair) {
+        if (pair[0].toLowerCase().indexOf(query.trim().toLowerCase()) >= 0) {
+          destination(pair[0], pair[1], pair[1]);
+        }
+      });
+      (content.saved || []).forEach(function (saved) {
+        destination(saved.title || saved.url, saved.url, MB.hostOf(saved.url), saved.favicon);
+      });
+    }
     open.forEach(function (tab) {
       var lead = MB.isInternal(tab.url)
         ? siteIcon(null, icon("diamond"))
@@ -935,7 +980,7 @@
   }
 
   function renderTabSearch(content) {
-    var input = searchField("overlay.tabSearchPlaceholder", "overlay.tabSearchTitle");
+    var input = searchField(content.command ? "chrome.addressPlaceholder" : "overlay.tabSearchPlaceholder", "overlay.tabSearchTitle");
     input.value = typeof content.query === "string" ? content.query : "";
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "true");
@@ -961,6 +1006,10 @@
       snapshot: function () { return { query: input.value }; },
     };
     patchTabSearch(content);
+    if (content.command && content.address) {
+      refs.input.value = content.address;
+      refs.selectAll = true;
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1708,6 +1757,14 @@
     var step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (current.panel === "contextMenu") return menuKey(e);
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (current.panel === "tabSearch" && current.command && e.key === "Enter" && !e.isComposing &&
+        (refs.input.value !== refs.query || (refs.selected === 0 && refs.input.value.trim()))) {
+      if (current.canAsk && /^@ask(?:\s|$)/i.test(refs.input.value.trim())) {
+        MB.send({cmd:"composeAssistant",prompt:refs.input.value.trim().slice(4).trim()});
+      } else if (refs.input.value.trim()) MB.send({ cmd: "navigate", input: refs.input.value });
+      close();
+      return true;
+    }
     if (current.panel === "tabSearch" && rows.length) {
       if (step) {
         selectTab((refs.selected + step + rows.length) % rows.length, true);

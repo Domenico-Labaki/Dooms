@@ -521,12 +521,12 @@ impl Default for ToolbarButtons {
             back_forward: true,
             reload: true,
             home: false,
-            tab_search: true,
-            private_window: true,
+            tab_search: false,
+            private_window: false,
             shield: true,
             star: true,
             downloads: true,
-            sleep_indicator: true,
+            sleep_indicator: false,
             energy_indicator: true,
             stats: false,
             bookmarks: false,
@@ -535,7 +535,7 @@ impl Default for ToolbarButtons {
             capture: false,
             tab_count: false,
             zoom: true,
-            time_machine: true,
+            time_machine: false,
             order: default_toolbar_order(),
         }
     }
@@ -631,7 +631,7 @@ impl Default for Appearance {
             private_tint: PrivateTint::default(),
             corner_style: CornerStyle::default(),
             border_intensity: BorderIntensity::default(),
-            layout: LayoutMode::default(),
+            layout: LayoutMode::SidebarLeft,
             density: Density::default(),
             sidebar_width: 224,
             sidebar_collapsed: false,
@@ -652,7 +652,7 @@ impl Default for Appearance {
             show_engine_icon: true,
             inline_completion: true,
             toolbar_buttons: ToolbarButtons::default(),
-            bookmarks_bar_mode: BookmarksBarMode::NewTab,
+            bookmarks_bar_mode: BookmarksBarMode::Never,
             ui_font: UiFont::default(),
             ui_scale: 100,
             motion: MotionLevel::default(),
@@ -660,7 +660,7 @@ impl Default for Appearance {
             web_fonts: WebFonts::default(),
             site_colors: SiteColors::default(),
             show_home_button: false,
-            show_memory_indicator: true,
+            show_memory_indicator: false,
             show_bookmarks_bar: false,
         }
     }
@@ -943,7 +943,7 @@ impl Default for NewTabPrefs {
             show_greeting: false,
             greeting_text: String::new(),
             show_search: true,
-            show_links: true,
+            show_links: false,
             links_columns: 4,
             links_shape: NtpLinkShape::Rounded,
             links_size: NtpLinkSize::Medium,
@@ -1277,6 +1277,8 @@ pub struct QuickLink {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
+    #[serde(default = "crate::spaces::defaults")]
+    pub spaces: Vec<crate::spaces::Space>,
     pub version: u32,
     pub language: String,
     pub home_page: String,
@@ -1309,10 +1311,11 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            spaces: crate::spaces::defaults(),
             version: CONFIG_VERSION,
             language: "en".to_string(),
             home_page: branding::internal_url("newtab"),
-            onboarding_completed: false,
+            onboarding_completed: true,
             startup_behavior: StartupBehavior::Restore,
             startup_pages: Vec::new(),
             start_with_os: false,
@@ -1388,6 +1391,7 @@ impl Config {
     /// of the app can trust them.
     pub fn sanitize(&mut self) {
         self.version = CONFIG_VERSION;
+        crate::spaces::sanitize(&mut self.spaces);
         self.updates.sanitize(branding::APP_VERSION);
         self.performance.awake_limit = self.performance.awake_limit.min(MAX_AWAKE_LIMIT);
         self.appearance.sanitize();
@@ -1521,6 +1525,10 @@ pub struct SessionSplit {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Session {
+    #[serde(deserialize_with = "known")]
+    pub space_id: u32,
+    #[serde(deserialize_with = "each_known", skip_serializing_if = "Vec::is_empty")]
+    pub other_spaces: Vec<Session>,
     #[serde(deserialize_with = "each_known")]
     pub tabs: Vec<SessionTab>,
     #[serde(deserialize_with = "known")]
@@ -2119,7 +2127,7 @@ mod tests {
         a.sidebar_collapsed = true;
         a.hover_expand_sidebar = false;
         assert_eq!(a.sidebar_peek_px(), 0);
-        a = Appearance { hover_expand_sidebar: true, sidebar_collapsed: true, ..Default::default() };
+        a = Appearance { layout: LayoutMode::Standard, hover_expand_sidebar: true, sidebar_collapsed: true, ..Default::default() };
         assert_eq!(a.sidebar_peek_px(), 0, "tabs on top");
     }
 
@@ -2333,7 +2341,7 @@ mod tests {
 
     #[test]
     fn chrome_heights_are_ordered() {
-        let mut a = Appearance::default();
+        let mut a = Appearance { layout: LayoutMode::Standard, ..Default::default() };
         let standard = a.chrome_height();
         a.layout = LayoutMode::Compact;
         let compact = a.chrome_height();
@@ -2493,6 +2501,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(SESSION_FILE);
         let s = Session {
+            space_id: 2,
+            other_spaces: vec![Session { space_id: 1, ..Default::default() }],
             split: Some(SessionSplit { primary: 0, secondary: 1, ratio: 0.4, orientation: SplitOrientation::Vertical }),
             tabs: vec![
                 SessionTab {

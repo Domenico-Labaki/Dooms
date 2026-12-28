@@ -63,6 +63,7 @@ pub fn read(text: &str, now: &Config, whole: bool) -> Option<Import> {
         // What belongs to this computer, and not to the choices of the person.
         config.start_with_os = now.start_with_os;
         config.onboarding_completed = now.onboarding_completed;
+        config.spaces.clone_from(&now.spaces);
         config.adblock = now.adblock.accept_choices(&config.adblock);
         let chosen = std::mem::replace(&mut config.updates, now.updates.clone());
         config.updates.auto_check = chosen.auto_check;
@@ -366,7 +367,7 @@ mod tests {
         // And no part of the settings is missing from the count, except what belongs to this computer.
         for part in all.as_object().unwrap().keys().map(String::as_str) {
             let counted = LOOK.contains(&part) || USE.contains(&part) || SAFETY.contains(&part);
-            assert!(counted || ["version", "startWithOs", "onboardingCompleted"].contains(&part), "{part}");
+            assert!(counted || ["spaces", "version", "startWithOs", "onboardingCompleted"].contains(&part), "{part}");
         }
         for part in ["privacy", "adblock", "updates"] {
             for (name, value) in all[part].as_object().unwrap() {

@@ -122,6 +122,7 @@
     var own = !lastPrivate;
     var blank = own && prefs.page === "blank";
     innerEl.hidden = blank;
+    ntpEl.dataset.page = prefs.page;
     ntpEl.dataset.cols = String(prefs.linksColumns);
     ntpEl.dataset.shape = prefs.linksShape;
     ntpEl.dataset.size = prefs.linksSize;

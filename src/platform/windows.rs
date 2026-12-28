@@ -229,6 +229,18 @@ impl WebViewHost {
     }
 }
 
+/// Confirm that the runtime honored the requested user-data directory.
+pub fn owns_environment(view:&WebView, expected:&std::path::Path) -> bool {
+    let Ok(env)=view.environment().cast::<ICoreWebView2Environment7>() else{return false};
+    let mut value=PWSTR::null();
+    // SAFETY: on the UI thread, COM writes into value, consumed once by take_pwstr.
+    let actual=unsafe {
+        if env.UserDataFolder(&mut value).is_err() || value.is_null(){return false}
+        take_pwstr(value)
+    };
+    matches!((std::fs::canonicalize(actual),expected.canonicalize()),(Ok(a),Ok(b)) if a==b)
+}
+
 pub fn prepare_environment(_hardware_acceleration: bool, _data_dir: &Path) {}
 
 /// The portable program runs from the downloads folder, where any site can leave a `uxtheme.dll`: Windows

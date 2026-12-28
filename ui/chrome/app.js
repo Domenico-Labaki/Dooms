@@ -1006,6 +1006,7 @@
     renderTabs();
     renderToolbar();
     renderBookmarksBar();
+    if (window.axisSpaces) window.axisSpaces.render(state, renderIcon);
     renderProgress();
     // Last, so the strip already has its final width.
     if (state.activeId !== lastActiveId) {
@@ -1678,6 +1679,12 @@
   els.winMax.addEventListener("click", function () { MB.send({ cmd: "windowToggleMaximize" }); });
   els.winClose.addEventListener("click", function () { MB.send({ cmd: "windowClose" }); });
 
+  els.address.addEventListener("mousedown", function (e) {
+    if (state && !state.isPrivate && !state.app && !e.button && !e.ctrlKey && !e.shiftKey) {
+      e.preventDefault();
+      MB.send({ cmd: "shortcut", action: "focus-address-bar" });
+    }
+  });
   els.newTab.addEventListener("click", function () { MB.send({ cmd: "newTab" }); });
   els.back.addEventListener("click", function () { MB.send({ cmd: "back" }); });
   els.forward.addEventListener("click", function () { MB.send({ cmd: "forward" }); });

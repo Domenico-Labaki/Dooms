@@ -706,6 +706,21 @@
             </div>
             <div class="setting stack" data-label="settings.adblock.customRules" data-hint="settings.adblock.customRulesHint">
               <textarea class="field code-field" id="adblock-custom-rules" spellcheck="false" placeholder="||ads.example.com^"></textarea>
+              <div data-private="no">
+                <label class="btn">Import filter list<input type="file" id="axis-rules-file" accept=".txt,text/plain" hidden></label>
+                <button type="button" class="btn" id="axis-rules-undo" disabled>Undo import</button>
+                <p class="hint" id="axis-rules-state" role="status"></p>
+                <label><input type="checkbox" id="axis-consent"> Hide common cookie banners</label>
+                <p class="hint">Hiding a banner leaves your consent unchanged. Turn this off if a site stops responding.</p>
+                <details>
+                  <summary>Test a script against the filters</summary>
+                  <p class="hint">This test stays on your computer. It makes no request to either address.</p>
+                  <input class="field" id="axis-check-page" placeholder="Page URL" aria-label="Page URL" type="url" maxlength="4096">
+                  <input class="field" id="axis-check-script" placeholder="Script URL" aria-label="Script URL" type="url" maxlength="4096">
+                  <button class="btn" type="button" id="axis-test-rule">Test rule</button>
+                  <p class="hint" role="status" id="axis-result"></p>
+                </details>
+              </div>
             </div>
           </div>
         </div>

@@ -1870,6 +1870,54 @@
 
   SECTIONS.privacy = function () {
     var rules = $("adblock-custom-rules");
+    var consent = $("axis-consent");
+    var banners = "! Hide cookie banners\n###onetrust-banner-sdk\n###CybotCookiebotDialog\n##.cc-window\n###cookie-law-info-bar\n! End cookie banners";
+    var undo = $("axis-rules-undo"), previous = null, imported = null;
+    function replaceRules(text) {
+      if (new TextEncoder().encode(text).length > 262144) {
+        setText($("axis-rules-state"), "Custom rules can use up to 256 KiB. The original rules are unchanged.");
+        return false;
+      }
+      rules.value = text;
+      rules.dispatchEvent(new Event("input", { bubbles:true }));
+      return true;
+    }
+    consent.addEventListener("change", function () {
+      var text = rules.value.replace(banners, "").trim();
+      if (!replaceRules(consent.checked ? (text + "\n" + banners).trim() : text)) consent.checked = !consent.checked;
+    });
+    $("axis-rules-file").addEventListener("change", async function () {
+      var file = this.files[0];
+      this.value = "";
+      if (!file) return;
+      var status = $("axis-rules-state");
+      if (file.size > 262144) return setText(status, "Choose a plain text list under 256 KiB.");
+      try {
+        var content = await file.text();
+        var rows = content.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) {
+          return s && !s.startsWith("!") && !s.startsWith("[") && !s.includes("##+js(") && !s.includes("#$#");
+        });
+        if (!rows.length || /[\u0000\ufffd]/.test(content) || /^\s*</.test(content)) return setText(status, "Choose a UTF-8 filter list.");
+        var before = rules.value;
+        var next = Array.from(new Set(before.split("\n").concat(rows))).join("\n").trim();
+        if (before === next) return setText(status, "All these lines are already present.");
+        if (!replaceRules(next)) return;
+        previous = before;
+        imported = next;
+        undo.disabled = false;
+        setText(status, "Imported as editable rules. Unsupported rules are ignored.");
+      } catch (_) { setText(status, "The file could not be read."); }
+    });
+    undo.addEventListener("click", function () {
+      if (previous !== null && rules.value === imported) replaceRules(previous);
+      previous = imported = null;
+      undo.disabled = true;
+      setText($("axis-rules-state"), "");
+    });
+    onClick("axis-test-rule", function () {
+      MB.send({ cmd:"testProtection", page:$("axis-check-page").value.trim(), resource:$("axis-check-script").value.trim() });
+    });
+    handlers.protectionTest = function (msg) { setText($("axis-result"), msg.result); };
     var clearError = false;
     var listResult = ""; // of the last check: "" | updated | upToDate | updatedPartly | updateError
 
@@ -1877,6 +1925,8 @@
     rules.addEventListener("input", function () {
       if (!config) return;
       config.adblock.customRules = rules.value;
+      undo.disabled = rules.value !== imported;
+      consent.checked = rules.value.includes(banners);
       save(400);
     });
     onClick("update-adblock-lists", function () { MB.send({ cmd: "updateAdblockLists" }); });
@@ -1981,6 +2031,7 @@
     return {
       render: function () {
         if (document.activeElement !== rules) rules.value = config.adblock.customRules || "";
+        consent.checked = rules.value.includes(banners);
         if (state.stats) setText($("blocked-count"), MB.t("settings.privacy.blockedCount", { count: state.stats.blocked }));
         // Windows only. Private windows never use it.
         var smartScreen = $("smart-screen");

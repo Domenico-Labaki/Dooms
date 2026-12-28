@@ -14,6 +14,7 @@ publish = false
 store = []
 
 [dependencies]
+html5ever = "0.40"
 wry = "0.58"
 tao = "0.38"
 serde = { version = "1", features = ["derive"] }

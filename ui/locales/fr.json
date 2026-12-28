@@ -1,4 +1,12 @@
 {
+  "axis": {
+    "details": "Détails de l’espace",
+    "create": "Nouvel espace",
+    "name": "Nom de l’espace",
+    "color": "Couleur d’accentuation",
+    "icon": "Changer d’icône",
+    "apply": "Appliquer"
+  },
   "chrome": {
     "updateReady": "{version} est prête",
     "updateRestartsIn": "{version} est prête. Redémarrage dans {seconds} s",

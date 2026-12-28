@@ -219,6 +219,8 @@ pub enum IpcMessage {
     // --- top bar -----------------------------------------------------------
     /// The UI finished loading and wants its initial state.
     Ready,
+    Assistant { from: u32, request: crate::agent::Request },
+    Space { from: u32, edit: crate::spaces::Edit },
     NewTab {
         #[serde(default)]
         url: Option<String>,
@@ -600,6 +602,8 @@ pub enum IpcMessage {
     SetSitePaused {
         paused: bool,
     },
+    PickElement { action: crate::picker::Action },
+    ComposeAssistant { prompt: String },
     /// Shield popover: per-site privacy exceptions for the active tab's host.
     SetSiteException {
         #[serde(default)]
@@ -716,6 +720,7 @@ pub enum IpcMessage {
         batch_id: String,
     },
     UpdateAdblockLists,
+    TestProtection { page: String, resource: String },
     OpenDefaultApps,
     CompleteOnboarding,
     /// Export bookmarks as standard Netscape HTML (saved into downloads folder).
@@ -1000,6 +1005,8 @@ impl IpcMessage {
             | Self::DeleteHistory { .. }
             | Self::SaveBookmark { .. }
             | Self::RemoveBookmark { .. }
+            | Self::Assistant { .. }
+            | Self::Space { .. }
             | Self::Workspace { .. }
             | Self::WebApp { .. }
             | Self::RenameBookmark { .. }
@@ -1025,6 +1032,9 @@ impl IpcMessage {
             | Self::SetAutostart { .. }
             | Self::RecordShortcut { .. }
             | Self::UpdateAdblockLists
+            | Self::TestProtection { .. }
+            | Self::PickElement { .. }
+            | Self::ComposeAssistant { .. }
             | Self::InstallUpdate
             | Self::RestartForUpdate
             | Self::SkipUpdateVersion { .. }
@@ -1260,6 +1270,8 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
         Capability::Chrome => matches!(
             msg,
             M::Ready
+                | M::Assistant { .. }
+                | M::Space { .. }
                 | M::NewTab { .. }
                 | M::OpenLink { .. }
                 | M::NewPrivateWindow
@@ -1340,6 +1352,8 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
                 | M::Workspace { .. }
                 | M::WebApp { .. }
                 | M::SetSitePaused { .. }
+                | M::PickElement { .. }
+                | M::ComposeAssistant { .. }
                 | M::SetSiteException { .. }
                 | M::ReloadWithoutProtections
                 | M::OpenRefusedWindow
@@ -1392,6 +1406,7 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
                 | M::GetUserscripts
                 | M::SaveUserscripts { .. }
                 | M::UpdateAdblockLists
+                | M::TestProtection { .. }
                 | M::OpenDefaultApps
                 | M::CheckForUpdates
                 | M::CheckUpdatesChannel { .. }
@@ -1694,6 +1709,16 @@ mod tests {
     }
 
     /// B71-2: "Reset…" and "Clear data…" of a private window reached for the normal profile.
+    #[test]
+    fn only_chrome_can_change_spaces() {
+        let change = r#"{"cmd":"space","from":1,"edit":{"action":"switch","to":2,"scroll":0}}"#;
+        let edit = authorize(Capability::Chrome, change, None).unwrap();
+        assert!(!edit.allowed_in_private());
+        for cap in [Capability::Overlay, Capability::Settings, Capability::Bookmarks] {
+            assert!(authorize(cap, change, None).is_err());
+        }
+    }
+
     #[test]
     fn a_private_window_never_touches_the_normal_profile() {
         for body in [

@@ -87,6 +87,8 @@ pub(super) struct OverlayState {
     first_list: Option<(LogicalRect, serde_json::Value)>,
     /// Latest query typed inside Tab Search.
     tab_search_query: String,
+    command_bar: bool,
+    picker: Option<(TabId, String, Option<String>)>,
     /// The bookmark of the bar whose menu opened last, and where: its popover opens there too. None
     /// for the star, which is about the page on screen.
     bar_bookmark: Option<(String, f64, f64)>,
@@ -436,6 +438,7 @@ impl Browser {
             }
             PanelKind::TabSearch => {
                 self.overlay.tab_search_query.clear();
+                self.overlay.command_bar = false;
                 self.chrome_dirty = true;
             }
             PanelKind::Downloads | PanelKind::Shield | PanelKind::Bookmark | PanelKind::TimeMachine => {
@@ -679,6 +682,10 @@ impl Browser {
                 };
                 json!({
                     "panel": "shield",
+                    "canPick": self.is_normal() && self.config.adblock.cosmetic_hiding,
+                    "picking": self.overlay.picker.as_ref().is_some_and(|(id, url, _)| *id == active.id && *url == active.url),
+                    "picked": self.overlay.picker.as_ref().filter(|(id,url,_)| *id == active.id && *url == active.url).and_then(|(_,_,rule)|rule.as_ref()),
+                    "undoPick": self.is_normal() && crate::picker::undo(&self.config.adblock.custom_rules, &host).is_some(),
                     "appearance": appearance,
                     "host": host,
                     "enabled": self.config.adblock.enabled,
@@ -725,12 +732,29 @@ impl Browser {
     // ------------------------------------------------------------------
 
     fn tab_search_content(&self, query: &str) -> serde_json::Value {
+        let command = self.overlay.command_bar;
+        let needle = query.trim().to_lowercase();
+        let bookmarks: Vec<_> = if command && !needle.is_empty() {
+            self.bookmarks.iter().filter(|b| {
+                b.title.to_lowercase().contains(&needle) || b.url.to_lowercase().contains(&needle)
+            }).take(6).map(|b| json!({
+                "title": b.title, "url": b.url,
+                "favicon": b.favicon.as_deref().map(protocol::favicon_url)
+            })).collect()
+        } else { Vec::new() };
         let mut res = self.tabs.search(query);
         for item in &mut res.open {
             item.favicon = item.favicon.take().map(|k| protocol::favicon_url(&k));
         }
         json!({
             "panel": "tabSearch",
+            "command": command,
+            "canAsk": self.is_normal() && self.look().layout == crate::config::LayoutMode::SidebarLeft,
+            "saved": bookmarks,
+            "settings": crate::branding::internal_url("settings"),
+            "bookmarks": crate::branding::internal_url("bookmarks"),
+            "history": crate::branding::internal_url("history"),
+            "downloads": crate::branding::internal_url("downloads"),
             "appearance": self.appearance_payload(),
             "query": query,
             "open": res.open,
@@ -740,6 +764,11 @@ impl Browser {
 
     fn tab_search_anchor(&self) -> LogicalRect {
         let (w, _) = self.views.window_size();
+        if self.overlay.command_bar {
+            let width = 540.0_f64.min((w - 2.0 * MARGIN).max(1.0));
+            let y = (self.views.window_size().1 * 0.14).clamp(48.0, 120.0);
+            return LogicalRect { x: (w - width) * 0.5, y, width, height: 0.0 };
+        }
         let width = TAB_SEARCH_WIDTH.min(w - 2.0 * MARGIN);
         let layout = self.layout();
         let top = f64::from(layout.content_top());
@@ -749,6 +778,19 @@ impl Browser {
             0.0
         };
         LogicalRect { x: (w - right_side - width - MARGIN - 8.0).max(MARGIN), y: top + MARGIN, width, height: 0.0 }
+    }
+
+    pub(super) fn open_command_bar(&mut self) {
+        self.hide_overlay();
+        self.overlay.command_bar = true;
+        self.overlay.tab_search_query.clear();
+        let mut content = self.tab_search_content("");
+        if let Some(t) = self.tabs.active().filter(|t| !super::is_new_tab(&t.url)) {
+            content["address"] = json!(crate::navigation::without_credentials(&t.url));
+        }
+        let anchor = self.tab_search_anchor();
+        self.show_panel(PanelKind::TabSearch, anchor, content);
+        if self.views.overlay_visible() { self.views.focus_overlay(); }
     }
 
     pub(super) fn open_tab_search(&mut self) {
@@ -777,7 +819,7 @@ impl Browser {
     }
 
     pub(super) fn show_tab_hover(&mut self, id: TabId, x: f64, y: f64) {
-        if !self.config.appearance.hover_card.enabled || !(x.is_finite() && y.is_finite()) {
+        if !(self.config.appearance.hover_card.enabled && x.is_finite() && y.is_finite()) {
             return;
         }
         // Never interrupt another active popover or find bar.
@@ -876,6 +918,7 @@ impl Browser {
         if self.is_private() {
             return;
         }
+        self.warm_icons(std::iter::once(url));
         self.storage.send(Job::AddBookmark { url: url.to_string(), title: title.to_string() });
         if self.bookmark_urls.insert(url.to_string()) {
             let favicon = crate::favicons::origin_of(url).and_then(|o| self.favicon_keys.get(&o).cloned());
@@ -953,6 +996,9 @@ impl Browser {
         if address != url && self.bookmark_urls.contains(&address) {
             return refused("bookmarks.addressTaken");
         }
+        if address != url && self.bookmark_urls.contains(url) {
+            self.warm_icons(std::iter::once(address.as_str()));
+        }
         let Some(b) = self.bookmarks.iter_mut().find(|b| b.url == url) else { return Ok(()) };
         if !title.trim().is_empty() {
             b.title = title.trim().to_string();
@@ -981,6 +1027,57 @@ impl Browser {
     // ------------------------------------------------------------------
     // Blocker shield & per-site privacy exceptions
     // ------------------------------------------------------------------
+
+    pub(super) fn pick_element(&mut self, action: crate::picker::Action) {
+        use crate::picker::{self,Action};
+        if !self.is_normal() || self.overlay.panel != Some(PanelKind::Shield) { return; }
+        let Some(t) = self.tabs.active() else {return};
+        let Some(host) = AdBlocker::site_key(&t.url) else {return};
+        let id=t.id;
+        let same=self.overlay.picker.as_ref().is_some_and(|(tab,url,_)| *tab==id && t.url==*url);
+        let rules=&self.config.adblock.custom_rules;
+        let next_rules=match action {
+            Action::Begin => {
+                self.overlay.picker=Some((id,t.url.clone(),None));
+                self.hide_overlay();
+                self.views.eval_tab(id,picker::BEGIN);
+                return;
+            }
+            Action::Review if same => {
+                self.views.eval_tab_with_result(id,picker::READ,super::ScriptKind::Picked);
+                return;
+            }
+            Action::Apply if same => {
+                let Some((_,_,Some(rule)))=self.overlay.picker.take() else{return};
+                format!("{}\n! Axis element picker\n{rule}",rules.trim_end())
+            }
+            Action::Undo => {
+                let Some(next)=picker::undo(rules,&host) else{return};
+                next
+            }
+            _ => {
+                self.overlay.picker=None;
+                self.views.eval_tab(id,picker::CANCEL);
+                self.hide_overlay();
+                return;
+            }
+        };
+        if next_rules.len()>crate::adblock::MAX_CUSTOM_RULES_BYTES {return}
+        let mut next=self.config.clone();
+        next.adblock.custom_rules=next_rules;
+        self.hide_overlay();
+        self.apply_config(next);
+    }
+
+    pub(super) fn apply_pick(&mut self, tab:TabId, result:&str) {
+        if self.overlay.panel != Some(PanelKind::Shield) || self.tabs.active_id()!=Some(tab) {return}
+        let Some((id,url,selection))=self.overlay.picker.as_mut() else{return};
+        if tab != *id || self.tabs.get(tab).is_none_or(|t| t.url != *url){return}
+        let Some(host)=AdBlocker::site_key(url) else{return};
+        *selection=page_scripts::parse_string(result).and_then(|s|crate::picker::rule(&host,&s));
+        if selection.is_none(){self.overlay.picker=None;}
+        self.overlay.refresh_pending=true;
+    }
 
     pub(super) fn set_site_paused(&mut self, paused: bool) {
         let Some(id) = self.tabs.active_id() else { return };

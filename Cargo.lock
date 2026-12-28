@@ -144,6 +144,7 @@ dependencies = [
  "directories",
  "dispatch2",
  "gtk",
+ "html5ever",
  "image",
  "javascriptcore-rs",
  "libc",

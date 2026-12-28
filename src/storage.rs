@@ -12,7 +12,7 @@
 //! ```text
 //! history          (id, url UNIQUE, title, visit_count, last_visit, import_batch_id) idx last_visit, import_batch_id
 //! bookmark_folders (id, name, parent_id, position, is_toolbar, import_batch_id)      idx parent_id, import_batch_id
-//! bookmarks        (id, url UNIQUE, title, added_at, position, folder_id, import_batch_id) idx folder_id, import_batch_id
+//! bookmarks        (id, space_id, url UNIQUE per Space, title, added_at, position, folder_id, import_batch_id) idx folder_id, import_batch_id
 //! import_batches   (id PRIMARY KEY, source_name, created_at, *_count)
 //! zoom             (host PRIMARY KEY, level)
 //! favicons         (origin PRIMARY KEY, key UNIQUE, mime, data BLOB, fetched_at)
@@ -23,6 +23,7 @@
 //! ```
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, atomic::{AtomicU32, Ordering}};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -35,7 +36,7 @@ use crate::autocomplete::{Candidates, Typed};
 use crate::favicons::{self, FaviconCache, SharedFavicons};
 use crate::navigation::{lower_host, without_credentials};
 
-pub const SCHEMA_VERSION: i32 = 5;
+pub const SCHEMA_VERSION: i32 = 6;
 
 /// A time from another program or a file (Unix seconds). Nothing was visited before 1970 or in the
 /// future, and the pages can't show a year far from now.
@@ -265,6 +266,7 @@ pub fn is_recordable(url: &str) -> bool {
 /// The synchronous data layer (one connection, used by one thread).
 pub struct Store {
     conn: Connection,
+    space: Arc<AtomicU32>,
 }
 
 impl Store {
@@ -318,7 +320,14 @@ impl Store {
             FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
             holds,
         )?;
-        let store = Self { conn };
+        // A job carries the window's Space at enqueue time. Even interleaved windows share
+        // just one worker and one statement cache. Never mark this function deterministic.
+        let space = Arc::new(AtomicU32::new(1));
+        let current = Arc::clone(&space);
+        conn.create_scalar_function("axis_space", 0, FunctionFlags::SQLITE_UTF8, move |_| {
+            Ok(i64::from(current.load(Ordering::Relaxed)))
+        })?;
+        let store = Self { conn, space };
         store.migrate()?;
         store.sync_local_offset();
         Ok(store)
@@ -538,6 +547,51 @@ impl Store {
                 return Err(e);
             }
         }
+        if version < 6 {
+            if !self.has_column("bookmarks", "space_id")? {
+                if version > 0 && let Some(path) = self.conn.path().filter(|p| !p.is_empty()) {
+                    // VACUUM INTO includes the WAL. Never replace the only recovery copy.
+                    let backup = beside(Path::new(path), ".before-spaces");
+                    if !backup.exists() {
+                        self.conn.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
+                    }
+                }
+                let tx = self.conn.unchecked_transaction()?;
+                tx.execute_batch(
+                    "ALTER TABLE bookmark_folders ADD COLUMN space_id INTEGER NOT NULL DEFAULT 1;
+                     ALTER TABLE import_batches ADD COLUMN space_id INTEGER NOT NULL DEFAULT 1;
+                     CREATE TABLE scoped_bookmarks (
+                         id INTEGER PRIMARY KEY, space_id INTEGER NOT NULL DEFAULT 1,
+                         url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', added_at INTEGER NOT NULL,
+                         position INTEGER NOT NULL DEFAULT 0,
+                         folder_id INTEGER REFERENCES bookmark_folders(id) ON DELETE SET NULL,
+                         import_batch_id TEXT, UNIQUE(space_id, url));
+                     INSERT INTO scoped_bookmarks (id,url,title,added_at,position,folder_id,import_batch_id)
+                       SELECT id,url,title,added_at,position,folder_id,import_batch_id FROM bookmarks;
+                     DROP TABLE bookmarks;
+                     ALTER TABLE scoped_bookmarks RENAME TO bookmarks;
+                     CREATE INDEX bookmarks_folder_id ON bookmarks(space_id,folder_id);
+                     CREATE INDEX bookmarks_import_batch_id ON bookmarks(space_id,import_batch_id);
+                     CREATE INDEX folders_by_space ON bookmark_folders(space_id,parent_id);
+                     CREATE TRIGGER parent_scope BEFORE INSERT ON bookmark_folders
+                       WHEN NEW.parent_id IS NOT NULL AND NOT EXISTS
+                        (SELECT 1 FROM bookmark_folders WHERE id=NEW.parent_id AND space_id=NEW.space_id)
+                       BEGIN SELECT RAISE(ABORT,'folder outside Space'); END;
+                     CREATE TRIGGER bookmark_scope BEFORE INSERT ON bookmarks
+                       WHEN NEW.folder_id IS NOT NULL AND NOT EXISTS
+                        (SELECT 1 FROM bookmark_folders WHERE id=NEW.folder_id AND space_id=NEW.space_id)
+                       BEGIN SELECT RAISE(ABORT,'bookmark outside Space'); END;
+                     CREATE TRIGGER move_scope BEFORE UPDATE OF folder_id ON bookmarks
+                       WHEN NEW.folder_id IS NOT NULL AND NOT EXISTS
+                        (SELECT 1 FROM bookmark_folders WHERE id=NEW.folder_id AND space_id=NEW.space_id)
+                       BEGIN SELECT RAISE(ABORT,'move outside Space'); END;
+                     PRAGMA user_version = 6;"
+                )?;
+                tx.commit()?;
+            } else {
+                self.conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            }
+        }
         Ok(())
     }
 
@@ -573,7 +627,7 @@ impl Store {
             return Ok(());
         }
         self.conn.execute("UPDATE history SET title = ?2 WHERE url = ?1", params![url, title])?;
-        self.conn.execute("UPDATE bookmarks SET title = ?2 WHERE url = ?1 AND title = ''", params![url, title])?;
+        self.conn.execute("UPDATE bookmarks SET title = ?2 WHERE space_id = axis_space() AND url = ?1 AND title = ''", params![url, title])?;
         Ok(())
     }
 
@@ -647,12 +701,12 @@ impl Store {
             "SELECT url, title, bm FROM (
                  SELECT h.url AS url, h.title AS title, (b.url IS NOT NULL) AS bm,
                         h.visit_count AS visits, h.last_visit AS recent
-                   FROM history h LEFT JOIN bookmarks b ON b.url = h.url
+                   FROM history h LEFT JOIN bookmarks b ON b.url = h.url AND b.space_id = axis_space()
                   WHERE {visited}
                  UNION ALL
                  SELECT b.url, b.title, 1, 0, b.added_at
                    FROM bookmarks b
-                  WHERE ({bookmarked})
+                  WHERE b.space_id = axis_space() AND ({bookmarked})
                     AND NOT EXISTS (SELECT 1 FROM history h WHERE h.url = b.url))
              ORDER BY (url LIKE ?2 ESCAPE '\\' OR url LIKE ?3 ESCAPE '\\'
                        OR url LIKE ?4 ESCAPE '\\' OR url LIKE ?5 ESCAPE '\\') DESC,
@@ -691,7 +745,7 @@ impl Store {
             .conn
             .prepare_cached("SELECT url, title, visit_count, last_visit FROM history WHERE url >= ?1 AND url < ?2")?;
         let mut bookmarks =
-            self.conn.prepare_cached("SELECT url, title FROM bookmarks WHERE url >= ?1 AND url < ?2")?;
+            self.conn.prepare_cached("SELECT url, title FROM bookmarks WHERE space_id = axis_space() AND url >= ?1 AND url < ?2")?;
         for (from, to) in &ranges {
             let mut rows = history.query(params![from, to])?;
             while let Some(row) = rows.next()? {
@@ -724,38 +778,38 @@ impl Store {
         folder_id: Option<i64>,
     ) -> rusqlite::Result<bool> {
         let position: i64 =
-            self.conn.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM bookmarks", [], |r| r.get(0))?;
+            self.conn.query_row("SELECT COALESCE(MAX(position), 0) + 1 FROM bookmarks WHERE space_id = axis_space()", [], |r| r.get(0))?;
         let n = self.conn.execute(
-            "INSERT OR IGNORE INTO bookmarks (url, title, added_at, position, folder_id) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT OR IGNORE INTO bookmarks (space_id, url, title, added_at, position, folder_id) VALUES (axis_space(), ?1, ?2, ?3, ?4, ?5)",
             params![lower_host(url), title, at, position, folder_id],
         )?;
         Ok(n > 0)
     }
 
     pub fn bookmark_id_by_url(&self, url: &str) -> Option<i64> {
-        self.conn.query_row("SELECT id FROM bookmarks WHERE url = ?1", params![url], |r| r.get(0)).ok()
+        self.conn.query_row("SELECT id FROM bookmarks WHERE space_id = axis_space() AND url = ?1", params![url], |r| r.get(0)).ok()
     }
 
     /// Rename the bookmark of `url` and move it to `address`. It keeps its folder and its place. Another
     /// bookmark that has the address already stays, and this one doesn't change.
     pub fn rename_bookmark(&self, url: &str, title: &str, address: &str) -> rusqlite::Result<bool> {
-        let sql = "UPDATE bookmarks SET title = ?2, url = ?3 WHERE url = ?1";
+        let sql = "UPDATE bookmarks SET title = ?2, url = ?3 WHERE space_id = axis_space() AND url = ?1";
         Ok(self.conn.execute(sql, params![url, title, address])? > 0)
     }
 
     pub fn remove_bookmark(&self, url: &str) -> rusqlite::Result<bool> {
-        Ok(self.conn.execute("DELETE FROM bookmarks WHERE url = ?1", params![url])? > 0)
+        Ok(self.conn.execute("DELETE FROM bookmarks WHERE space_id = axis_space() AND url = ?1", params![url])? > 0)
     }
 
     pub fn is_bookmarked(&self, url: &str) -> rusqlite::Result<bool> {
-        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM bookmarks WHERE url = ?1)", params![url], |r| r.get(0))
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM bookmarks WHERE space_id = axis_space() AND url = ?1)", params![url], |r| r.get(0))
     }
 
     /// In the user's order (oldest first), optionally filtered.
     pub fn bookmarks(&self, query: &str) -> rusqlite::Result<Vec<Bookmark>> {
         let (found, text) = search(query.trim(), ["url", "title"]);
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT url, title, added_at, folder_id FROM bookmarks WHERE {found} ORDER BY position ASC"
+            "SELECT url, title, added_at, folder_id FROM bookmarks WHERE space_id = axis_space() AND ({found}) ORDER BY position ASC"
         ))?;
         let rows = stmt.query_map(params![text], |r| {
             Ok(Bookmark { url: r.get(0)?, title: r.get(1)?, added_at: r.get(2)?, favicon: None, folder_id: r.get(3)? })
@@ -773,7 +827,7 @@ impl Store {
     pub fn list_bookmark_folders(&self) -> Vec<BookmarkFolder> {
         let mut stmt = match self.conn.prepare_cached(
             "SELECT id, name, parent_id, position, is_toolbar
-             FROM bookmark_folders
+             FROM bookmark_folders WHERE space_id = axis_space()
              ORDER BY parent_id IS NOT NULL ASC, parent_id ASC, position ASC, id ASC",
         ) {
             Ok(s) => s,
@@ -824,7 +878,7 @@ impl Store {
         let existing: Option<i64> = self
             .conn
             .query_row(
-                "SELECT id FROM bookmark_folders WHERE name = ?1 AND parent_id IS ?2 ORDER BY id ASC LIMIT 1",
+                "SELECT id FROM bookmark_folders WHERE space_id = axis_space() AND name = ?1 AND parent_id IS ?2 ORDER BY id ASC LIMIT 1",
                 params![trimmed, parent_id],
                 |r| r.get(0),
             )
@@ -837,15 +891,15 @@ impl Store {
         let position: i64 = self
             .conn
             .query_row(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM bookmark_folders WHERE parent_id IS ?1",
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM bookmark_folders WHERE space_id = axis_space() AND parent_id IS ?1",
                 params![parent_id],
                 |r| r.get(0),
             )
             .unwrap_or(1);
         let batch_opt = batch_id.filter(|s| !s.is_empty());
         match self.conn.execute(
-            "INSERT INTO bookmark_folders (name, parent_id, position, is_toolbar, import_batch_id)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO bookmark_folders (space_id, name, parent_id, position, is_toolbar, import_batch_id)
+             VALUES (axis_space(), ?1, ?2, ?3, ?4, ?5)",
             params![trimmed, parent_id, position, i64::from(is_toolbar), batch_opt],
         ) {
             Ok(_) => Some((self.conn.last_insert_rowid(), true)),
@@ -864,14 +918,14 @@ impl Store {
         let position: i64 = self
             .conn
             .query_row(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM bookmark_folders WHERE parent_id IS ?1",
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM bookmark_folders WHERE space_id = axis_space() AND parent_id IS ?1",
                 params![parent_id],
                 |r| r.get(0),
             )
             .unwrap_or(1);
         match self.conn.execute(
-            "INSERT INTO bookmark_folders (name, parent_id, position, is_toolbar, import_batch_id)
-             VALUES (?1, ?2, ?3, ?4, NULL)",
+            "INSERT INTO bookmark_folders (space_id, name, parent_id, position, is_toolbar, import_batch_id)
+             VALUES (axis_space(), ?1, ?2, ?3, ?4, NULL)",
             params![trimmed, parent_id, position, i64::from(is_toolbar)],
         ) {
             Ok(_) => Some(BookmarkFolder {
@@ -894,30 +948,30 @@ impl Store {
             return false;
         }
         self.conn
-            .execute("UPDATE bookmark_folders SET name = ?2 WHERE id = ?1", params![id, trimmed])
+            .execute("UPDATE bookmark_folders SET name = ?2 WHERE space_id = axis_space() AND id = ?1", params![id, trimmed])
             .is_ok_and(|n| n > 0)
     }
 
     pub fn delete_bookmark_folder(&self, id: i64) -> bool {
-        self.conn.execute("DELETE FROM bookmark_folders WHERE id = ?1", params![id]).is_ok_and(|n| n > 0)
+        self.conn.execute("DELETE FROM bookmark_folders WHERE space_id = axis_space() AND id = ?1", params![id]).is_ok_and(|n| n > 0)
     }
 
     pub fn move_bookmark_to_folder(&self, id: i64, folder_id: Option<i64>) -> bool {
         self.conn
-            .execute("UPDATE bookmarks SET folder_id = ?2 WHERE id = ?1", params![id, folder_id])
+            .execute("UPDATE bookmarks SET folder_id = ?2 WHERE space_id = axis_space() AND id = ?1", params![id, folder_id])
             .is_ok_and(|n| n > 0)
     }
 
     pub fn move_bookmark_url_to_folder(&self, url: &str, folder_id: Option<i64>) -> bool {
         self.conn
-            .execute("UPDATE bookmarks SET folder_id = ?2 WHERE url = ?1", params![url, folder_id])
+            .execute("UPDATE bookmarks SET folder_id = ?2 WHERE space_id = axis_space() AND url = ?1", params![url, folder_id])
             .is_ok_and(|n| n > 0)
     }
 
     /// Clear all bookmarks and bookmark folders.
     pub fn clear_all_bookmarks(&self) -> rusqlite::Result<()> {
-        self.conn.execute("DELETE FROM bookmarks", [])?;
-        self.conn.execute("DELETE FROM bookmark_folders", [])?;
+        self.conn.execute("DELETE FROM bookmarks WHERE space_id = axis_space()", [])?;
+        self.conn.execute("DELETE FROM bookmark_folders WHERE space_id = axis_space()", [])?;
         Ok(())
     }
 
@@ -1060,15 +1114,15 @@ impl Store {
             }
 
             let mut position: i64 =
-                self.conn.query_row("SELECT COALESCE(MAX(position), 0) FROM bookmarks", [], |r| r.get(0))?;
+                self.conn.query_row("SELECT COALESCE(MAX(position), 0) FROM bookmarks WHERE space_id = axis_space()", [], |r| r.get(0))?;
             let mut select_existing =
-                self.conn.prepare_cached("SELECT id, title, folder_id FROM bookmarks WHERE url = ?1")?;
+                self.conn.prepare_cached("SELECT id, title, folder_id FROM bookmarks WHERE space_id = axis_space() AND url = ?1")?;
             let mut insert_stmt = self.conn.prepare_cached(
-                "INSERT INTO bookmarks (url, title, added_at, position, folder_id, import_batch_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO bookmarks (space_id, url, title, added_at, position, folder_id, import_batch_id)
+                 VALUES (axis_space(), ?1, ?2, ?3, ?4, ?5, ?6)",
             )?;
             let mut update_stmt =
-                self.conn.prepare_cached("UPDATE bookmarks SET title = ?2, folder_id = ?3 WHERE id = ?1")?;
+                self.conn.prepare_cached("UPDATE bookmarks SET title = ?2, folder_id = ?3 WHERE space_id = axis_space() AND id = ?1")?;
 
             for bm in bookmarks {
                 let url = &*lower_host(bm.url.trim());
@@ -1219,8 +1273,8 @@ impl Store {
         }
         if let Err(e) = self.conn.execute(
             "INSERT OR REPLACE INTO import_batches
-                (id, source_name, created_at, bookmarks_count, folders_count, history_count, quick_links_count, search_engines_count)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                (space_id, id, source_name, created_at, bookmarks_count, folders_count, history_count, quick_links_count, search_engines_count)
+             VALUES (axis_space(), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 summary.id,
                 summary.source_name,
@@ -1240,7 +1294,7 @@ impl Store {
         self.conn
             .query_row(
                 "SELECT id, source_name, created_at, bookmarks_count, folders_count, history_count, quick_links_count, search_engines_count
-                 FROM import_batches
+                 FROM import_batches WHERE space_id = axis_space()
                  ORDER BY created_at DESC, rowid DESC
                  LIMIT 1",
                 [],
@@ -1267,7 +1321,10 @@ impl Store {
     /// an imported folder or user subfolders created inside one).
     pub fn undo_import_batch(&self, batch_id: &str) -> UndoImportResult {
         let mut out = UndoImportResult { batch_id: batch_id.to_string(), ..Default::default() };
-        if batch_id.trim().is_empty() {
+        if batch_id.trim().is_empty() || self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM import_batches WHERE id=?1 AND space_id<>axis_space())",
+            [batch_id], |r| r.get::<_, bool>(0),
+        ).unwrap_or(true) {
             return out;
         }
         if let Err(e) = self.conn.execute_batch("BEGIN") {
@@ -1276,20 +1333,20 @@ impl Store {
         }
         let res = (|| -> rusqlite::Result<()> {
             out.bookmarks_deleted =
-                self.conn.execute("DELETE FROM bookmarks WHERE import_batch_id = ?1", params![batch_id])?;
+                self.conn.execute("DELETE FROM bookmarks WHERE space_id = axis_space() AND import_batch_id = ?1", params![batch_id])?;
             // Detach any non-batch bookmarks and non-batch subfolders referencing folders in this batch
             // so ON DELETE CASCADE / SET NULL never removes pre-existing user items.
             self.conn.execute(
                 "UPDATE bookmarks
                     SET folder_id = NULL
-                  WHERE folder_id IN (SELECT id FROM bookmark_folders WHERE import_batch_id = ?1)
+                  WHERE space_id = axis_space() AND folder_id IN (SELECT id FROM bookmark_folders WHERE space_id = axis_space() AND import_batch_id = ?1)
                     AND COALESCE(import_batch_id, '') <> ?1",
                 params![batch_id],
             )?;
             self.conn.execute(
                 "UPDATE bookmark_folders
                     SET parent_id = NULL
-                  WHERE parent_id IN (SELECT id FROM bookmark_folders WHERE import_batch_id = ?1)
+                  WHERE space_id = axis_space() AND parent_id IN (SELECT id FROM bookmark_folders WHERE space_id = axis_space() AND import_batch_id = ?1)
                     AND COALESCE(import_batch_id, '') <> ?1",
                 params![batch_id],
             )?;
@@ -1298,15 +1355,15 @@ impl Store {
             out.folders_deleted = self
                 .conn
                 .query_row(
-                    "SELECT COUNT(*) FROM bookmark_folders WHERE import_batch_id = ?1",
+                    "SELECT COUNT(*) FROM bookmark_folders WHERE space_id = axis_space() AND import_batch_id = ?1",
                     params![batch_id],
                     |r| r.get::<_, i64>(0),
                 )?
                 .max(0) as usize;
-            self.conn.execute("DELETE FROM bookmark_folders WHERE import_batch_id = ?1", params![batch_id])?;
+            self.conn.execute("DELETE FROM bookmark_folders WHERE space_id = axis_space() AND import_batch_id = ?1", params![batch_id])?;
             out.history_deleted =
                 self.conn.execute("DELETE FROM history WHERE import_batch_id = ?1", params![batch_id])?;
-            self.conn.execute("DELETE FROM import_batches WHERE id = ?1", params![batch_id])?;
+            self.conn.execute("DELETE FROM import_batches WHERE space_id = axis_space() AND id = ?1", params![batch_id])?;
             Ok(())
         })();
         match res {
@@ -1805,7 +1862,7 @@ impl Store {
             self.clear_all_bookmarks()?;
         }
         if what.bookmarks && what.history && what.since.is_none() {
-            self.conn.execute("DELETE FROM import_batches", [])?;
+            self.conn.execute("DELETE FROM import_batches WHERE space_id = axis_space()", [])?;
         }
         // Writes the file again without the free places, where versions before 1.0-b8 left what they
         // deleted, and gives the space back. The data is gone already if there is no room for it.
@@ -2064,12 +2121,17 @@ pub enum Job {
 /// Cheap, cloneable sender to the storage thread.
 #[derive(Clone)]
 pub struct StorageHandle {
-    tx: Sender<Job>,
+    tx: Sender<(u32, Job)>,
+    space: u32,
 }
 
 impl StorageHandle {
+    pub fn select_space(&mut self, id: u32) {
+        self.space = id;
+    }
+
     pub fn send(&self, job: Job) {
-        if self.tx.send(job).is_err() {
+        if self.tx.send((self.space, job)).is_err() {
             tracing::error!("storage thread is gone; a change was not saved");
         }
     }
@@ -2077,7 +2139,7 @@ impl StorageHandle {
     /// A handle connected to nothing (tests, or when the database is unusable).
     pub fn disconnected() -> Self {
         let (tx, _rx) = mpsc::channel();
-        Self { tx }
+        Self { tx, space: 1 }
     }
 }
 
@@ -2110,7 +2172,7 @@ pub fn spawn(
     sink: impl Fn(StorageEvent) + Send + 'static,
     fetch: impl Fn(String, String) + Send + 'static,
 ) -> StorageThread {
-    let (tx, rx) = mpsc::channel::<Job>();
+    let (tx, rx) = mpsc::channel::<(u32, Job)>();
     let join = std::thread::Builder::new()
         .name("storage".into())
         .spawn(move || {
@@ -2137,17 +2199,17 @@ pub fn spawn(
     if join.is_none() {
         tracing::error!("could not start the storage thread");
     }
-    StorageThread { handle: StorageHandle { tx }, join }
+    StorageThread { handle: StorageHandle { tx, space: 1 }, join }
 }
 
 fn run(
     mut store: Option<Store>,
-    rx: Receiver<Job>,
+    rx: Receiver<(u32, Job)>,
     cache: &SharedFavicons,
     sink: &dyn Fn(StorageEvent),
     fetch: &dyn Fn(String, String),
 ) {
-    for job in rx {
+    for (space, job) in rx {
         if let Job::Shutdown = job {
             break;
         }
@@ -2189,6 +2251,7 @@ fn run(
             }
             continue;
         };
+        store.space.store(space, Ordering::Relaxed);
         if let Err(e) = handle(store, job, cache, sink, fetch) {
             tracing::warn!("storage error: {e}");
             // Whoever asked waits for an answer.
@@ -2661,6 +2724,29 @@ mod tests {
     }
 
     #[test]
+    fn bookmarks_and_folders_belong_to_their_space() {
+        let s = store();
+        let url = "https://shared.example/";
+        let original = s.create_bookmark_folder("Courses", None, false).unwrap();
+        s.add_bookmark_in_folder(url, "Study", 1, Some(original.id)).unwrap();
+        s.space.store(2, Ordering::Relaxed);
+        assert!(s.bookmarks("").unwrap().is_empty());
+        assert!(s.list_bookmark_folders().is_empty());
+        assert!(s.suggest("shared", 10).unwrap().is_empty());
+        assert!(s.complete("sha", 3).unwrap().is_none());
+        assert!(!s.rename_bookmark_folder(original.id, "Stolen"));
+        assert!(s.create_bookmark_folder("Other", Some(original.id), false).is_none());
+        assert!(s.add_bookmark(url, "Develop", 2).unwrap());
+        assert!(!s.move_bookmark_url_to_folder(url, Some(original.id)));
+        assert_eq!(s.bookmarks("").unwrap()[0].title, "Develop");
+        assert!(!s.add_bookmark(url, "Duplicate", 3).unwrap());
+        s.clear_all_bookmarks().unwrap();
+        s.space.store(1, Ordering::Relaxed);
+        assert_eq!(s.list_bookmark_folders().len(), 1);
+        assert_eq!(s.bookmarks("").unwrap()[0].title, "Study");
+    }
+
+    #[test]
     fn bookmarks_add_rename_remove_and_search() {
         let s = store();
         assert!(s.add_bookmark("https://a.com/", "A", 1).unwrap());
@@ -2842,7 +2928,7 @@ mod tests {
         let sink = move |event| drop(tx.send(event));
         let ask = |store| {
             let (jobs, work) = mpsc::channel();
-            jobs.send(Job::Clear { tag: 7, what: ClearSelection { history: true, ..Default::default() } }).unwrap();
+            jobs.send((1, Job::Clear { tag: 7, what: ClearSelection { history: true, ..Default::default() } })).unwrap();
             drop(jobs);
             run(store, work, &favicons::shared_cache(), &sink, &|_, _| {});
             rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap()

@@ -364,6 +364,8 @@ impl Browser {
                     );
                 }
                 _ => {
+                    // Covers saves while offline, edits in the manager and imported pages.
+                    self.warm_icons(list.iter().filter(|b| b.favicon.is_none()).map(|b| b.url.as_str()));
                     self.bookmark_urls = list.iter().map(|b| b.url.clone()).collect();
                     self.bookmarks = list;
                     self.chrome_dirty = true;
@@ -371,6 +373,7 @@ impl Browser {
             },
             Answer::BookmarkFolders(folders) => {
                 self.bookmark_folders = folders.clone();
+                self.chrome_dirty = true;
                 if let Some(QueryTarget::Page(tab, cap)) = target {
                     self.send_to_page(tab, cap, &json!({ "type": "bookmarkFolders", "folders": folders }));
                 }
@@ -1751,15 +1754,7 @@ impl Browser {
             search_engines_added = next.search.take_over(found.search_engines.iter().map(|e| (&e.engine, e.is_default)));
             self.apply_config(next);
         }
-        // Light async favicon pre-warm for up to 32 imported bookmarks.
-        for bm in found.bookmarks.iter().take(32) {
-            if let Some(origin) = crate::favicons::origin_of(&bm.url)
-                && !self.favicon_keys.contains_key(&origin)
-            {
-                let icon_url = format!("{origin}/favicon.ico");
-                self.storage.send(Job::CheckFavicon { origin, icon_url });
-            }
-        }
+        self.warm_icons(found.bookmarks.iter().map(|b| b.url.as_str()));
         let tag = self.new_tag(QueryTarget::ImportReply {
             tab,
             cap,
@@ -1809,6 +1804,7 @@ impl Browser {
             return self.import_failed(tab, cap, "importTooLarge");
         }
         let tree = migration::import_netscape_html_tree(html);
+        self.warm_icons(tree.bookmarks.iter().map(|b| b.url.as_str()));
         if tree.bookmarks.is_empty() && tree.folders.is_empty() {
             return self.import_failed(tab, cap, "importNoBookmarks");
         }

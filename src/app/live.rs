@@ -1,0 +1,218 @@
+//! The window keeps only recently used Spaces live. Others are session data until selected.
+use super::{
+    Browser, Instant, Placement, Query, QueryTarget, Session, TabId, TabManager, reopen_tabs, session_of,
+    translate_titles,
+};
+use crate::spaces::Edit;
+use crate::storage::Job;
+use crate::{favicons, navigation, protocol};
+use std::collections::{BTreeMap, HashSet};
+
+#[derive(Default)]
+pub(super) struct Live {
+    pub id: u32,
+    sleeping: BTreeMap<u32, Session>,
+    parked: BTreeMap<u32, (TabManager, Option<String>)>,
+}
+
+impl Live {
+    pub fn restore(session: &mut Session, spaces: &[crate::spaces::Space]) -> Self {
+        let known = |id| spaces.iter().any(|s| s.id == id && !s.isolated);
+        let id = if known(session.space_id) { session.space_id } else { 1 };
+        let sleeping = std::mem::take(&mut session.other_spaces)
+            .into_iter()
+            .filter(|s| s.space_id != id && known(s.space_id))
+            .map(|mut s| {
+                s.other_spaces.clear();
+                s.windows.clear();
+                (s.space_id, s)
+            })
+            .collect();
+        Self { id, sleeping, parked: BTreeMap::new() }
+    }
+
+    pub fn save(&self, session: &mut Session, restart: bool) {
+        session.space_id = self.id;
+        session.other_spaces.extend(self.sleeping.values().cloned());
+        for (&id, (tabs, workspace)) in &self.parked {
+            let mut saved = session_of(tabs, restart, false);
+            saved.space_id = id;
+            saved.workspace.clone_from(workspace);
+            session.other_spaces.push(saved);
+        }
+    }
+
+    pub fn background(&mut self, id: TabId) -> Option<&mut TabManager> {
+        self.parked.values_mut().map(|(tabs, _)| tabs).find(|tabs| tabs.get(id).is_some())
+    }
+
+    pub fn parked_tabs(&self) -> impl Iterator<Item = &TabManager> {
+        self.parked.values().map(|(tabs, _)| tabs)
+    }
+}
+
+impl Browser {
+    pub(super) fn edit_space(&mut self, from: u32, edit: Edit) {
+        if !self.is_normal() || self.live.id != from {
+            return;
+        }
+        if let Edit::Folder { folder, .. } = &edit
+            && !self.bookmark_folders.iter().any(|f| f.id == *folder)
+        {
+            return;
+        }
+        let Some(to) = crate::spaces::apply(&mut self.config.spaces, from, edit) else { return };
+        self.save_config();
+        if let Some(space) = self.config.spaces.iter().find(|s| s.id == to && s.isolated) {
+            if crate::spaces::isolated_window(&self.paths, space, &self.config.appearance).is_err() {
+                self.views.eval_chrome("window.axisSpaces?.isolationError()");
+            }
+        } else if to != from {
+            self.change_space(to);
+        }
+        self.mark_changed();
+    }
+
+    fn change_space(&mut self, to: u32) {
+        self.stop_assistant();
+        self.leave_page_full_screen(None);
+        self.hide_overlay();
+        self.close_find();
+        self.finish_leaving();
+        self.views.set_split(None);
+        self.pending_sleep.clear();
+        self.queries.retain(|_, q| {
+            !matches!(
+                q,
+                QueryTarget::BookmarkCache
+                    | QueryTarget::Suggest
+                    | QueryTarget::Page(..)
+                    | QueryTarget::ImportReply { .. }
+            )
+        });
+        // Always retire a previous document before its Space loses ownership of the window.
+        for id in self.leaving.take_warm() {
+            self.put_away(id);
+        }
+        let now = Instant::now();
+        self.tabs.rest_active(now);
+        for tab in self.tabs.tabs() {
+            if let Some((url, title)) = self.titles.forget(tab.id) {
+                self.storage.send(Job::SetTitle { url, title });
+            }
+            if !self.views.has_view(tab.id) {
+                continue;
+            }
+            // Browser pages can hold old settings, passwords or a list request. Rebuild on return.
+            if protocol::is_internal(&tab.url) {
+                self.views.close_tab_view(tab.id);
+            } else {
+                self.views.set_tab_visible(tab.id, false, !tab.playing_audio && !tab.loading);
+            }
+        }
+        let old = self.live.id;
+        let (mut next, workspace) = self.live.parked.remove(&to).unwrap_or_default();
+        next.continue_ids(&self.tabs);
+        let leaving = std::mem::replace(&mut self.tabs, next);
+        self.live.parked.insert(old, (leaving, self.workspace.take()));
+        self.live.id = to;
+        self.workspace = workspace;
+        self.storage.select_space(to);
+        self.bookmark_folders.clear();
+        self.bookmarks.clear();
+        self.bookmark_urls.clear();
+        self.latest_import_batch = None;
+        self.query(QueryTarget::BookmarkCache, Query::Bookmarks { text: String::new() });
+        self.query(QueryTarget::BookmarkCache, Query::BookmarkFolders);
+        self.query(QueryTarget::BookmarkCache, Query::LatestImportBatch);
+        let front = if let Some(saved) = self.live.sleeping.remove(&to) {
+            let front = reopen_tabs(&mut self.tabs, &saved, now);
+            self.workspace = saved.workspace;
+            translate_titles(&mut self.tabs, &self.config.language);
+            front
+        } else {
+            self.tabs.active_id()
+        };
+        let ids: Vec<_> = self.tabs.tabs().iter().map(|t| t.id).collect();
+        for id in ids {
+            self.refresh_favicon(id);
+        }
+        self.mark_changed();
+        if let Some(id) = front {
+            self.activate_tab(id);
+        } else {
+            self.open_new_tab(Placement::End);
+        }
+        self.load_space_icons();
+        self.save_session(now);
+    }
+
+    pub(super) fn load_space_icons(&mut self) {
+        if !self.is_normal() {
+            return;
+        }
+        let origins: HashSet<_> = self
+            .tabs
+            .tabs()
+            .iter()
+            .filter_map(|t| favicons::origin_of(&t.url))
+            .filter(|origin| !self.favicon_keys.contains_key(origin))
+            .collect();
+        if !origins.is_empty() {
+            self.query(QueryTarget::Startup, Query::FaviconKeys { origins: origins.into_iter().collect() });
+        }
+    }
+
+    pub(super) fn warm_icons<'a>(&self, urls: impl Iterator<Item = &'a str>) {
+        if !self.is_normal() {
+            return;
+        }
+        let mut sent = HashSet::new();
+        for origin in urls
+            .filter_map(favicons::origin_of)
+            .filter(|o| !self.favicon_keys.contains_key(o) && sent.insert(o.clone()))
+            .take(32)
+        {
+            let icon_url = format!("{origin}/favicon.ico");
+            self.storage.send(Job::CheckFavicon { origin, icon_url });
+        }
+    }
+
+    pub(super) fn parked_load(&mut self, id: TabId, url: &str, finished: bool) {
+        let Some(tabs) = self.live.background(id) else { return };
+        let display = protocol::to_display_url(&navigation::without_credentials(url));
+        if super::is_web(&display) {
+            tabs.set_url(id, &display);
+        }
+        tabs.set_loading(id, !finished);
+        if finished && tabs.get(id).is_some_and(|t| !t.playing_audio) {
+            self.views.set_tab_visible(id, false, true);
+        }
+        self.session_dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn lazy_restore_separates_ids_and_sessions() {
+        let mut first = TabManager::new();
+        let id = first.open("https://a.test/", "Lecture", Placement::End, true, true, Instant::now());
+        first.activate(id, Instant::now());
+        let mut second = TabManager::new();
+        second.continue_ids(&first);
+        let id2 = second.open("https://b.test/", "Docs", Placement::End, false, true, Instant::now());
+        assert_ne!(id, id2);
+        let mut live = Live { id: 2, ..Default::default() };
+        live.parked.insert(1, (first, None));
+        let mut saved = session_of(&second, false, false);
+        live.save(&mut saved, false);
+        let mut restored: Session = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+        let after = Live::restore(&mut restored, &crate::spaces::defaults());
+        assert_eq!(after.id, 2);
+        assert!(after.parked.is_empty());
+        assert_eq!(restored.tabs[0].url, "https://b.test/");
+        assert!(after.sleeping[&1].tabs[0].pinned);
+    }
+}

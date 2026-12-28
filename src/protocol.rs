@@ -265,6 +265,8 @@ const MOTION_CSS: Packed = packed!("ui/shared/motion.css");
 const COMMON_JS: Packed = packed!("ui/shared/common.js");
 const NEW_TAB_JS: Packed = packed!("ui/shared/newtab.js");
 const CHROME_HTML: Packed = packed!("ui/chrome/index.html");
+const SPACE_JS: Packed = packed!("ui/chrome/spaces.js");
+const SPACE_CSS: Packed = packed!("ui/chrome/spaces.css");
 const CHROME_CSS: Packed = packed!("ui/chrome/styles.css");
 const CHROME_JS: Packed = packed!("ui/chrome/app.js");
 const PAGES_CSS: Packed = packed!("ui/pages/pages.css");
@@ -441,6 +443,8 @@ fn asset(page: Option<InternalPage>, path: &str, lang: &str) -> Option<(Cow<'sta
     let page = page?;
     let found = match (page, path) {
         (InternalPage::Chrome, "/" | "/index.html") => Some((CHROME_HTML, HTML)),
+        (InternalPage::Chrome, "/spaces.js") => Some((SPACE_JS, JS)),
+        (InternalPage::Chrome, "/spaces.css") => Some((SPACE_CSS, CSS)),
         (InternalPage::Chrome, "/styles.css") => Some((CHROME_CSS, CSS)),
         (InternalPage::Chrome, "/app.js") => Some((CHROME_JS, JS)),
         (InternalPage::Chrome, "/ntp.js") => Some((CHROME_NTP_JS, JS)),
@@ -788,6 +792,7 @@ mod tests {
         for (name, body) in [
             ("chrome/index.html", CHROME_HTML),
             ("chrome/app.js", CHROME_JS),
+            ("chrome/spaces.js", SPACE_JS),
             ("chrome/ntp.js", CHROME_NTP_JS),
             ("overlay/index.html", OVERLAY_HTML),
             ("overlay/overlay.js", OVERLAY_JS),

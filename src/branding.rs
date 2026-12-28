@@ -111,6 +111,10 @@ pub fn internal_url(host: &str) -> String {
     format!("{PROTOCOL_SCHEME}://{host}")
 }
 
+/// A checksum served beside the payload cannot authenticate its publisher.
+/// Keep every executable path closed until release trust has been provisioned.
+pub const VERIFIED_INSTALLS: bool = false;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,7 +155,3 @@ mod tests {
         assert_eq!(CODENAME, "Spindle");
     }
 }
-
-/// A checksum served beside the payload cannot authenticate its publisher.
-/// Keep every executable path closed until release trust has been provisioned.
-pub const VERIFIED_INSTALLS: bool = false;

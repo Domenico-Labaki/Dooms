@@ -90,6 +90,7 @@ struct DownloadsInfo {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BarItem<'a> {
+    folder_id: Option<i64>,
     title: &'a str,
     url: &'a str,
     favicon: Option<String>,
@@ -109,6 +110,10 @@ struct UpdatePill<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChromeState<'a> {
+    space_id: u32,
+    spaces: &'a [crate::spaces::Space],
+    folders: &'a [crate::storage::BookmarkFolder],
+    favorites: Vec<LinkInfo<'a>>,
     tabs: Vec<TabInfo<'a>>,
     active_id: Option<TabId>,
     url: &'a str,
@@ -244,11 +249,13 @@ impl Browser {
             None => None,
         };
         let on_new_tab = is_new_tab(url);
-        let bar = if self.config.appearance.bookmarks_bar_visible(on_new_tab) && self.is_normal() {
+        let side = self.config.appearance.layout.is_sidebar() && self.is_normal();
+        let bar = if (side || self.config.appearance.bookmarks_bar_visible(on_new_tab)) && self.is_normal() {
             self.bookmarks
                 .iter()
-                .take(BAR_ITEMS)
+                .take(if side { 500 } else { BAR_ITEMS })
                 .map(|b| BarItem {
+                    folder_id: b.folder_id,
                     title: &b.title,
                     url: &b.url,
                     favicon: crate::favicons::origin_of(&b.url)
@@ -280,6 +287,10 @@ impl Browser {
             Vec::new()
         };
         ChromeState {
+            space_id: self.live.id,
+            spaces: if side { &self.config.spaces } else { &[] },
+            folders: if side { &self.bookmark_folders } else { &[] },
+            favorites: if side { self.config.quick_links.iter().map(|l| self.link_info(l)).collect() } else { vec![] },
             tabs: self
                 .tabs
                 .tabs()

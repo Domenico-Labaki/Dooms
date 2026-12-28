@@ -238,6 +238,8 @@ fn to_json(value: impl Serialize) -> Option<Value> {
 /// What the tabs of a window were, for a session of the Time Machine: without the keys that an address
 /// can hold, and without what was being typed.
 pub(super) fn commit_of(mut session: Session) -> Session {
+    session.other_spaces.clear();
+    session.space_id = 0;
     for tab in &mut session.tabs {
         tab.url = if is_web(&tab.url) { address::clean_link(&tab.url) } else { tab.url.clone() };
         (tab.omnibox_draft, tab.search_draft, tab.scroll) = (None, None, None);

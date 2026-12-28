@@ -51,12 +51,10 @@ def snapshot(pid):
             more = kernel.Process32NextW(h, c.byref(entry))
     finally:
         kernel.CloseHandle(h)
-    ids, names, samples = [pid], [], {}
-    for p in ids:
-        for child, name in children.get(p, []):
-            if child not in ids:
-                ids.append(child)
-                names.append(name.lower())
+    ids, names, samples = [(pid, "", 0)], [], {}
+    for p, name, parent_birth in ids:
+        if p in samples:
+            continue
         handle = w.HANDLE(kernel.OpenProcess(0x410, False, p))
         if not handle:
             raise RuntimeError(f"could not measure descendant {p}")
@@ -67,6 +65,12 @@ def snapshot(pid):
                 raise RuntimeError("GetProcessMemoryInfo")
             if not kernel.GetProcessTimes(handle, *(c.byref(t) for t in times)):
                 raise RuntimeError("GetProcessTimes")
+            if times[0].value < parent_birth:
+                continue  # PID reused after the old parent exited.
+            if name:
+                names.append(name.lower())
+            for child, child_name in children.get(p, []):
+                ids.append((child, child_name, times[0].value))
             samples[p] = (m.private, (times[2].value + times[3].value) / 1e7)
         finally:
             kernel.CloseHandle(handle)
@@ -109,8 +113,15 @@ class Local(BaseHTTPRequestHandler):
             data = bench.AD_FRAME
         elif path.startswith("/track/"):
             data, mime = bench.PIXEL_GIF, "image/gif"
+        elif path == "/parsed.js" and self.server.many:
+            # The last parser-blocking script runs after app.js. Background views can
+            # suspend JavaScript timers before load callbacks get a chance to report.
+            self.server.reports.put({"id": "?" + query})
+            data = b""
         elif path in ("/simple.html", "/heavy.html", "/report.js", "/app.js", "/site.css"):
             data = (pages / path[1:]).read_bytes().replace(b"{PORT}", str(self.server.server_port).encode())
+            if self.server.many and path == "/simple.html" and query.isdecimal():
+                data = data.replace(b'/report.js',b'/parsed.js?' + query.encode("ascii"))
         else:
             self.send_error(404)
             return
@@ -141,7 +152,7 @@ class Local(BaseHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
-def measure(exe, case, dest, settle):
+def measure(exe, case, dest, settle, timing_only=False):
     profile = dest / uuid.uuid4().hex
     cfg = profile / "config"
     cfg.mkdir(parents=True)
@@ -154,6 +165,7 @@ def measure(exe, case, dest, settle):
     count, awake = {"idle":(0,0), "simple":(1,1), "heavy":(1,1), "ten":(10,10), "saved":(50,5)}[case]
     with ThreadingHTTPServer(("127.0.0.1",0), Local) as server:
         server.reports = queue.Queue()
+        server.many = awake > 1
         threading.Thread(target=server.serve_forever,daemon=True).start()
         kind = "heavy" if case == "heavy" else "simple"
         urls = [f"http://127.0.0.1:{server.server_port}/{kind}.html?{i}" for i in range(count)]
@@ -173,22 +185,29 @@ def measure(exe, case, dest, settle):
             row = dict(window_ms=round(1000*(clock()-start),2),case=case,exe=exe.name)
             reports = []
             while len(reports)<awake:
-                reports.append(server.reports.get(timeout=30))
+                try:
+                    reports.append(server.reports.get(timeout=30))
+                except queue.Empty as error:
+                    raise RuntimeError(f"{case} received {len(reports)} of {awake} page reports") from error
                 if awake>5 and len(reports)==5:
                     subprocess.run([exe,*urls[5:awake]],env=env,timeout=20,check=True)
             if awake == 1:
                 item = reports[0]
                 row.update(page_ms=item["load"], startup_to_fcp_ms=round(item["origin"]+item["fcp"]-start_utc,2))
-            time.sleep(settle)
-            before,_ = snapshot(proc.pid)
-            t = clock()
-            time.sleep(3)
-            after,names = snapshot(proc.pid)
-            if set(after) != set(before):
-                raise RuntimeError("process tree changed during sampling")
-            row.update(private_mib=round(sum(v[0] for v in after.values())/1048576,2),
-                       cpu_pct_core=round(100*sum(after[k][1]-v[1] for k,v in before.items())/(clock()-t),3),
-                       children=names, loaded=len(reports), expected_tabs=count)
+            row.update(loaded=len(reports), expected_tabs=count)
+            if not timing_only:
+                time.sleep(settle)
+                before,_ = snapshot(proc.pid)
+                t = clock()
+                time.sleep(3)
+                after,names = snapshot(proc.pid)
+                if set(after) != set(before):
+                    raise RuntimeError("process tree changed during sampling")
+                row.update(private_mib=round(sum(v[0] for v in after.values())/1048576,2),
+                           cpu_pct_core=round(100*sum(after[k][1]-v[1] for k,v in before.items())/(clock()-t),3),
+                           children=names)
+            else:
+                time.sleep(1)  # let the browser save its session, no memory sample
             if not server.reports.empty() or {r["id"] for r in reports} != {f"?{i}" for i in range(awake)}:
                 raise RuntimeError("unexpected loaded pages")
         finally:
@@ -200,10 +219,13 @@ def measure(exe, case, dest, settle):
                 proc.terminate()
                 raise
             server.shutdown()
-        if count>1:
-            actual = len(json.loads((cfg/"session.json").read_text())["tabs"])
-            if actual != count:
-                raise RuntimeError(f"saved {actual} of {count} tabs")
+        session = json.loads((cfg/"session.json").read_text())
+        actual = [t["url"] for t in session["tabs"]]
+        if server.many and sum(t.get("title") == "Simple article" for t in session["tabs"]) != awake:
+            raise RuntimeError("Saved titles do not match the loaded pages")
+        if (count and sorted(actual) != sorted(urls)) or (not count and
+                actual not in ([], ["gunwale://newtab"], ["axis://newtab"])):
+            raise RuntimeError(f"unexpected session, saved {len(actual)} for {count} test pages")
         return row
 
 def run():
@@ -212,14 +234,17 @@ def run():
     parser.add_argument("--cases",default="idle,simple,heavy,ten,saved")
     parser.add_argument("--runs",type=int,default=1)
     parser.add_argument("--settle",type=int,default=22)
+    parser.add_argument("--timing-only",action="store_true",help="Page-load series without idle or memory collection")
     args=parser.parse_args()
+    if args.timing_only and not set(args.cases.split(",")) <= {"simple","heavy"}:
+        parser.error("--timing-only requires --cases simple,heavy or one of these")
     dest=Path("target/measurements").resolve()/time.strftime("%Y%m%d-%H%M%S")
     dest.mkdir(parents=True)
     print(dest,flush=True)
     meta=dict(os=platform.platform(),cpu=platform.processor(),power=subprocess.check_output(
         ["powercfg","/getactivescheme"]).decode(errors="replace").strip(),
         webview=[p.name for p in (Path(os.environ["ProgramFiles(x86)"])/"Microsoft/EdgeWebView/Application").glob("[0-9]*")],
-        monitor=[user.GetSystemMetrics(i) for i in (0,1)],dpi=user.GetDpiForSystem(),settle=args.settle,
+        monitor=[user.GetSystemMetrics(i) for i in (0,1)],dpi=user.GetDpiForSystem(),settle=None if args.timing_only else args.settle,
         hashes={e.name:hashlib.sha256(e.read_bytes()).hexdigest() for e in args.binaries},
         commit=subprocess.check_output(["git","rev-parse","HEAD"]).decode().strip(),
         filters="enabled, bundled lists, no network refresh")
@@ -229,7 +254,7 @@ def run():
     for case in args.cases.split(","):
         for n in range(args.runs):
             for exe in args.binaries[::(-1 if n%2 else 1)]:
-                row=measure(exe.resolve(),case,dest,args.settle)
+                row=measure(exe.resolve(),case,dest,args.settle,args.timing_only)
                 with (dest/"samples.jsonl").open("a") as f:
                     print(json.dumps(dict(row,run=n)),file=f)
                 print(case,n,{k:v for k,v in row.items() if k!="children"},flush=True)

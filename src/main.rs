@@ -262,6 +262,12 @@ fn open_request(
 
 fn main() {
     platform::search_only_the_system();
+    #[cfg(target_os = "windows")]
+    if !branding::FROM_STORE {
+        let id = windows::core::HSTRING::from(branding::APP_ID);
+        // SAFETY: the string lives through this call, before creating any window.
+        let _ = unsafe { windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(&id) };
+    }
     if !branding::FROM_STORE
         && let Some((plan, program)) = update_install::helper_plan(std::env::args_os().skip(1))
     {
@@ -586,7 +592,8 @@ fn main() {
 
 fn event_window_id(event: &UserEvent) -> Option<WindowId> {
     match event {
-        UserEvent::Ipc { window, .. }
+        UserEvent::Assistant { window, .. }
+        | UserEvent::Ipc { window, .. }
         | UserEvent::TitleChanged { window, .. }
         | UserEvent::PageLoad { window, .. }
         | UserEvent::NewWindowRequested { window, .. }

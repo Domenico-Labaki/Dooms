@@ -384,6 +384,12 @@ impl TabManager {
         }
     }
 
+    /// Views and late callbacks use window-wide IDs even across a Space switch.
+    pub(crate) fn continue_ids(&mut self, previous: &Self) {
+        self.next_id = self.next_id.max(previous.next_id);
+        self.next_group_id = self.next_group_id.max(previous.next_group_id);
+    }
+
     pub fn tabs(&self) -> &[Tab] {
         &self.tabs
     }

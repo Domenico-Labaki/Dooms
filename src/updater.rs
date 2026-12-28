@@ -903,8 +903,8 @@ mod tests {
     fn names_people_know() {
         let named = |version: &str| UpdateInfo { version: version.into(), ..Default::default() }.display_name();
         let app = crate::branding::APP_NAME;
-        assert_eq!(named("1.0.0-beta.4"), format!("{app} 1.0-b4 — {}", crate::branding::CODENAME));
-        assert_eq!(named("1.0.1"), format!("{app} 1.0.1 — {}", crate::branding::CODENAME));
+        assert_eq!(named("0.1.0-beta.4"), format!("{app} 0.1-b4 — {}", crate::branding::CODENAME));
+        assert_eq!(named("0.1.1"), format!("{app} 0.1.1 — {}", crate::branding::CODENAME));
         assert_eq!(named("7.0.0"), format!("{app} 7.0"));
     }
 

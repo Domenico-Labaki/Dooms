@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn every_setting_is_either_customization_or_stays_here() {
         let stay = [
-            "version", "language", "homePage", "onboardingCompleted", "startupBehavior", "startupPages", "startWithOs",
+            "spaces", "version", "language", "homePage", "onboardingCompleted", "startupBehavior", "startupPages", "startWithOs",
             "performance", "privacy", "adblock", "autofill", "downloads", "updates", "timeMachine", "siteDatabases",
         ];
         let all = serde_json::to_value(Config::default()).unwrap();

@@ -100,6 +100,9 @@ pub struct Layout {
     pub sidebar_width: u32,
     /// How much the narrow sidebar is open over the page (see `drawer`), in physical pixels.
     pub drawer: u32,
+    /// Logical width requested by trusted chrome. The page keeps its width in floating mode.
+    pub assistant: u32,
+    pub floating: bool,
     pub fullscreen: bool,
     /// One page has the whole window, also when two share it (a video in full screen).
     pub alone: bool,
@@ -124,6 +127,17 @@ impl Layout {
     }
 
     /// Where the page starts, in physical pixels: `side` is the sidebar.
+    fn panel(&self, window: u32, side: u32, scale: f64) -> u32 {
+        if self.fullscreen || self.sidebar_side != SidebarSide::Left { return 0 }
+        let wanted = (f64::from(self.assistant) * scale).round() as u32;
+        wanted.min(window.saturating_sub(side))
+    }
+
+    fn content_width(&self, window: u32, side: u32, scale: f64) -> u32 {
+        let free = window.saturating_sub(side);
+        if self.floating { free } else { free.saturating_sub(self.panel(window, side, scale)).max(1) }
+    }
+
     fn content_x(&self, side: u32) -> i32 {
         if self.sidebar_side == SidebarSide::Left { side as i32 } else { 0 }
     }
@@ -308,6 +322,7 @@ pub struct Views {
     chrome_bounds: Cell<Rect>,
     /// The part of the window that the open sidebar covers, from left to right.
     drawer: Cell<(i32, i32)>,
+    floating_panel: Cell<(i32, i32)>,
     /// The line and the shadow where it ends, while it is open.
     drawer_edge: RefCell<Option<platform::DrawerEdge>>,
     text_color: (u8, u8, u8),
@@ -322,6 +337,7 @@ pub struct Views {
 
 #[derive(Debug)]
 pub enum ViewError {
+    ProfileMismatch,
     Window(tao::error::OsError),
     WebView(wry::Error),
 }
@@ -329,6 +345,7 @@ pub enum ViewError {
 impl std::fmt::Display for ViewError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            ViewError::ProfileMismatch => write!(f, "WebView2 could not confirm the isolated profile folder"),
             ViewError::Window(e) => write!(f, "could not create the window: {e}"),
             ViewError::WebView(e) => write!(f, "could not create a web view: {e}"),
         }
@@ -635,6 +652,11 @@ impl Views {
                 }
             }
         };
+        #[cfg(target_os="windows")]
+        if !is_private && std::env::var_os("AXIS_REQUIRE_SEPARATE_PROFILE").is_some()
+            && !platform::owns_environment(&chrome,&paths.web_data_dir) {
+            return Err(ViewError::ProfileMismatch);
+        }
         let engine = Engine::new(&chrome, paths, downloads.clone(), filter_rules);
         {
             let sig_proxy = proxy.clone();
@@ -672,6 +694,7 @@ impl Views {
             tidy_at: Some(Instant::now() + TIDY_AFTER_START),
             chrome_bounds: Cell::default(),
             drawer: Cell::default(),
+            floating_panel: Cell::default(),
             drawer_edge: RefCell::default(),
             text_color: WindowThemeColors::default().text,
             chrome_shown: true,
@@ -1194,6 +1217,9 @@ impl Views {
     fn cut(&self, t: &TabView) {
         let (position, size) = (t.bounds.get().position.to_physical::<i32>(1.0), t.bounds.get().size.to_physical::<u32>(1.0));
         let (left, right) = drawer::covered(position.x, size.width, self.drawer.get());
+        let (a, b) = drawer::covered(position.x, size.width, self.floating_panel.get());
+        let left = left.max(a);
+        let right = right.max(b).min(size.width.saturating_sub(left));
         let cut = if left + right == 0 {
             platform::Cut::default()
         } else {
@@ -1329,7 +1355,7 @@ impl Views {
         Some(match sv.orientation {
             SplitOrientation::Horizontal => {
                 let start = if layout.sidebar_side == SidebarSide::Left { side } else { 0 };
-                split_ratio_at(x, start, w - side, gap)
+                split_ratio_at(x, start, layout.content_width(w, side, self.window.scale_factor()), gap)
             }
             SplitOrientation::Vertical => split_ratio_at(y, top, h.saturating_sub(top), gap),
         })
@@ -1407,6 +1433,10 @@ impl Views {
         }
         let (w, _, _, side) = physical_layout(&self.window, layout);
         self.drawer.set(layout.drawer_span(w, side));
+        let width = layout.panel(w, side, self.window.scale_factor());
+        self.floating_panel.set(if layout.floating && width > 0 {
+            ((w-width) as i32, w as i32)
+        } else { (0, 0) });
         self.tabs.values().filter(|t| t.shown.get()).for_each(|t| self.cut(t));
         // Its height is another one after a change of the window.
         self.drawer_edge.take();
@@ -1811,7 +1841,7 @@ fn physical_layout(window: &Window, layout: Layout) -> (u32, u32, u32, u32) {
 
 fn chrome_rect(window: &Window, layout: Layout) -> Rect {
     let (w, h, top, side) = physical_layout(window, layout);
-    let height = if layout.expanded || layout.covered || side > 0 { h } else { top.max(1) };
+    let height = if layout.expanded || layout.covered || side > 0 || layout.assistant > 0 { h } else { top.max(1) };
     Rect { position: PhysicalPosition::new(0, 0).into(), size: PhysicalSize::new(w, height).into() }
 }
 
@@ -1819,7 +1849,7 @@ fn content_rect(window: &Window, layout: Layout) -> Rect {
     let (w, h, top, side) = physical_layout(window, layout);
     Rect {
         position: PhysicalPosition::new(layout.content_x(side), top as i32).into(),
-        size: PhysicalSize::new((w - side).max(1), (h - top).max(1)).into(),
+        size: PhysicalSize::new(layout.content_width(w, side, window.scale_factor()).max(1), (h - top).max(1)).into(),
     }
 }
 
@@ -1840,7 +1870,7 @@ fn split_rects(window: &Window, layout: Layout, sv: SplitView) -> (Rect, Rect) {
     let (w, h, top, side) = physical_layout(window, layout);
     let gap = split_gap(window);
     let x0 = layout.content_x(side);
-    let cw = (w - side).max(2);
+    let cw = layout.content_width(w, side, window.scale_factor()).max(2);
     let ch = (h - top).max(2);
     let ratio = f64::from(sv.ratio.clamp(0.25, 0.75));
     match sv.orientation {
@@ -1903,6 +1933,8 @@ mod tests {
             sidebar_side,
             sidebar_width: 48,
             drawer,
+            assistant: 0,
+            floating: false,
             fullscreen: false,
             alone: false,
             expanded: false,
@@ -1912,9 +1944,23 @@ mod tests {
             assert_eq!(layout(SidebarSide::Left, drawer).content_x(48), 48);
             assert_eq!(layout(SidebarSide::Right, drawer).content_x(48), 0);
         }
+        let mut panel = layout(SidebarSide::Left, 0);
+        panel.assistant = 320;
+        assert_eq!(panel.content_width(1200, 250, 1.25), 550);
+        panel.floating = true;
+        assert_eq!(panel.content_width(1200, 250, 1.25), 950);
+        panel.fullscreen = true;
+        assert_eq!(panel.panel(1200, 0, 1.25), 0);
         assert_eq!(layout(SidebarSide::Left, 176).drawer_span(1000, 48), (48, 224));
         assert_eq!(layout(SidebarSide::Right, 176).drawer_span(1000, 48), (776, 952));
         assert_eq!(layout(SidebarSide::Left, 0).drawer_span(1000, 48), (0, 0));
+        let mut panel = layout(SidebarSide::Left, 0);
+        panel.assistant = 320;
+        assert_eq!(panel.content_width(1200, 250, 1.25), 550);
+        panel.floating = true;
+        assert_eq!(panel.content_width(1200, 250, 1.25), 950);
+        panel.fullscreen = true;
+        assert_eq!(panel.panel(1200, 0, 1.25), 0);
         assert_eq!(layout(SidebarSide::Left, 176).drawer_span(1000, 0), (0, 0), "full screen has no sidebar");
         assert_eq!(layout(SidebarSide::Right, 176).drawer_span(150, 48), (0, 102), "a very narrow window");
     }
@@ -2025,12 +2071,12 @@ mod tests {
     #[test]
     fn fullscreen_layout_hides_chrome() {
         assert_eq!(
-            Layout { chrome_height: 82, sidebar_side: SidebarSide::None, sidebar_width: 0, drawer: 0, fullscreen: true, alone: false, expanded: false, covered: false }
+            Layout { chrome_height: 82, sidebar_side: SidebarSide::None, sidebar_width: 0, drawer: 0, assistant: 0, floating: false, fullscreen: true, alone: false, expanded: false, covered: false }
                 .content_top(),
             0
         );
         assert_eq!(
-            Layout { chrome_height: 82, sidebar_side: SidebarSide::None, sidebar_width: 0, drawer: 0, fullscreen: false, alone: false, expanded: false, covered: false }
+            Layout { chrome_height: 82, sidebar_side: SidebarSide::None, sidebar_width: 0, drawer: 0, assistant: 0, floating: false, fullscreen: false, alone: false, expanded: false, covered: false }
                 .content_top(),
             82
         );

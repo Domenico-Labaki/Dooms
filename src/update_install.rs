@@ -1190,7 +1190,7 @@ pub fn has_leftovers(data_dir: &Path) -> bool {
             updater::is_newer(env!("CARGO_PKG_VERSION"), &plan.version) && plan.payload.is_some_and(|file| file.is_file())
         })
     };
-    replaced_program().is_some() || (dir.is_dir() && !(waiting() && !dir.join(FAILURE_FILE).exists()))
+    replaced_program().is_some() || (dir.is_dir() && (!waiting() || dir.join(FAILURE_FILE).exists()))
 }
 
 pub fn remove_leftovers(data_dir: &Path) {
@@ -1446,7 +1446,7 @@ mod tests {
         assert!(refused(&|p| p.payload = None), "only a package manager installs by itself");
         assert!(refused(&|p| p.install = Install::WindowsSetup { all_users: true }), "this would ask for a password");
         assert!(refused(&|p| p.version = env!("CARGO_PKG_VERSION").into()));
-        assert!(refused(&|p| p.version = "1.0.0-beta.1".into()), "an old version with known faults");
+        assert!(refused(&|p| p.version = "0.0.9".into()), "a downgrade");
         let deb = Plan { install: Install::Deb, payload: None, ..good.clone() };
         assert!(check_plan(&deb, &dir, &program, Some(Install::Deb)).is_ok());
         assert!(check_plan(&good, &dir, &program, None).is_err());

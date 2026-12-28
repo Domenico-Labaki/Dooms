@@ -426,12 +426,12 @@ fn percent_decode(s: &str) -> Vec<u8> {
 /// Queue of icons to download. Cloneable and thread-safe.
 #[derive(Clone)]
 pub struct Fetcher {
-    tx: mpsc::Sender<(String, String)>,
+    tx: mpsc::SyncSender<(String, String)>,
 }
 
 impl Fetcher {
     pub fn fetch(&self, origin: String, icon_url: String) {
-        let _ = self.tx.send((origin, icon_url));
+        let _ = self.tx.try_send((origin, icon_url));
     }
 }
 
@@ -462,7 +462,7 @@ impl Recent {
 /// Start the fetcher. Downloads run one at a time (icons are tiny), each with
 /// a hard time limit, and results go to the storage thread.
 pub fn spawn_fetcher(storage: StorageHandle) -> Fetcher {
-    let (tx, rx) = mpsc::channel::<(String, String)>();
+    let (tx, rx) = mpsc::sync_channel::<(String, String)>(64);
     let spawned = std::thread::Builder::new().name("favicons".into()).spawn(move || {
         let guard = outside::Guard::default();
         let config = ureq::Agent::config_builder()
