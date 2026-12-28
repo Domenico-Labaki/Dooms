@@ -456,6 +456,9 @@ Section "$(SecCoreTitle)" SecCore
     Abort
   ${EndIf}
   Call DropOldProgram
+  !ifdef AGENT_BINARY
+    File "/oname=axis-agent.exe" "${AGENT_BINARY}"
+  !endif
   File "/oname=LICENSE" "${LICENSE_FILE}"
   File "/oname=THIRD-PARTY-NOTICES.md" "${NOTICES_FILE}"
   File "/oname=axis.ico" "${ICON_FILE}"
@@ -768,6 +771,7 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.md"
   Delete "$INSTDIR\axis.ico"
+  Delete "$INSTDIR\axis-agent.exe"
   ${If} $EXEDIR != $INSTDIR
     Call un.RemoveFolder
   ${EndIf}

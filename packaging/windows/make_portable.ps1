@@ -66,16 +66,23 @@ $OutDirFull = (Resolve-Path -LiteralPath $OutDir).Path
 
 $bundleName = "axis-v$Version-windows-$Arch-portable"
 $zipPath = Join-Path $OutDirFull "$bundleName.zip"
-$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("axis-portable-" + [System.Guid]::NewGuid().ToString("N"))
+$tempRoot = Join-Path $OutDirFull ("axis-portable-" + [System.Guid]::NewGuid().ToString("N"))
 $stageDir = Join-Path $tempRoot $bundleName
 
 try {
     New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
     Copy-Item -LiteralPath $Binary -Destination (Join-Path $stageDir "axis.exe")
+    $agent = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Binary).Path) "axis-agent.exe"
+    if (!(Test-Path -LiteralPath $agent -PathType Leaf)) { throw "Build axis-agent.exe beside axis.exe before packaging" }
+    Copy-Item -LiteralPath $agent -Destination (Join-Path $stageDir "axis-agent.exe")
     Copy-Item -LiteralPath $licenseFile -Destination (Join-Path $stageDir "LICENSE")
     Copy-Item -LiteralPath $noticesFile -Destination (Join-Path $stageDir "THIRD-PARTY-NOTICES.md")
     Copy-Item -LiteralPath $readmeFile -Destination (Join-Path $stageDir "README.md")
+    $assets = Join-Path $stageDir "assets"
+    New-Item -ItemType Directory -Path (Join-Path $assets "icons") -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $RepoRoot "assets/icons/axis-128.png") -Destination (Join-Path $assets "icons")
+    Copy-Item -LiteralPath (Join-Path $RepoRoot "assets/axis-windows.png"), (Join-Path $RepoRoot "assets/axis-new-tab.png") -Destination $assets
 
     $portableTxt = @"
 Axis v$Version (Portable - Windows $Arch)
@@ -135,6 +142,11 @@ License: MIT (see LICENSE; parts under other licenses are in THIRD-PARTY-NOTICES
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {
+        $actual = (Resolve-Path -LiteralPath $tempRoot).Path
+        $base = $OutDirFull.TrimEnd('\')
+        if ((Split-Path -Parent $actual) -ne $base -or (Split-Path -Leaf $actual) -notmatch '^axis-portable-[0-9a-f]{32}$') {
+            throw "Unexpected staging path"
+        }
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

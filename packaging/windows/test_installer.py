@@ -56,6 +56,8 @@ def places(folder, everyone):
     desktop, menu = (0x19, 0x17) if everyone else (0x10, 0x02)
     return {
         "program": (folder / "axis.exe").exists(),
+        "helper": (folder / "axis-agent.exe").exists(),
+        "icon": (folder / "axis.ico").exists(),
         "folder": folder.exists(),
         "desktop": (shell_folder(desktop) / f"{NAME}.lnk").exists(),
         "start menu": (shell_folder(menu) / NAME).exists(),
@@ -165,11 +167,18 @@ def try_mode(setup, work, everyone):
 
 def main():
     makensis, program = (Path(p).resolve() for p in sys.argv[1:3])
+    if not program.with_name("axis-agent.exe").is_file():
+        raise SystemExit("Build axis-agent.exe beside axis.exe before testing")
+    if any((base / DATA).exists() for base in (ROAMING, LOCAL)):
+        raise SystemExit("Reserved installer test directory in use")
+    if any(values(root, rf"{UNINSTALL}\{NAME}") for root in (USER, MACHINE)):
+        raise SystemExit("A test installation already exists")
     admin = bool(ctypes.windll.shell32.IsUserAnAdmin())
     work = Path(tempfile.mkdtemp(prefix="axis-installer-"))
     setup = work / "axis-installer-test.exe"
     subprocess.run([makensis, "/V2", "/DVERSION=0.0.1", "/DVI_VERSION=0.0.1.0", f"/DAPP_NAME={NAME}", f"/DPROGID={PROGID}",
-                    f"/DDATA_FOLDER={DATA}", f"/DBINARY={program}", f"/DOUTFILE={setup}", SCRIPT], check=True)
+                    f"/DDATA_FOLDER={DATA}", f"/DBINARY={program}", f"/DAGENT_BINARY={program.with_name('axis-agent.exe')}",
+                    f"/DOUTFILE={setup}", SCRIPT], check=True)
     try:
         check(level(setup) == [b"asInvoker"], "the installer asks for no rights by itself")
         for everyone in (False, True) if admin else (False,):

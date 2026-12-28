@@ -1,14 +1,13 @@
 # Third-party notices
 
-Gunwale's own code is under the [MIT License](LICENSE). The parts below are not:
-they are under the Mozilla Public License 2.0, whose text is at
-<https://mozilla.org/MPL/2.0/>, except for the last one, which comes with its own.
+Axis is based on [Gunwale](https://github.com/Hansolox80/gunwale) by the Gunwale contributors. Both projects use the [MIT license](LICENSE).
+The listed libraries and public suffix data below use the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/). Additional components carry the licenses shown below.
 
 ## Libraries built into the program, unmodified
 
 The source code of each one, at the version used, can be downloaded from the page
 given here. The versions of a release are in the `Cargo.lock` file of its source
-code, at <https://github.com/Hansolox80/gunwale>.
+code, at <https://github.com/Domenico-Labaki/Dooms>.
 
 | Library | Used for | Source code |
 | --- | --- | --- |
@@ -50,3 +49,33 @@ other names:
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
 > AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 > WITH THE MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
+
+## Public research reader
+
+Axis uses [html5ever](https://crates.io/crates/html5ever) under its MIT license.
+
+Copyright (c) 2014 The html5ever Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
