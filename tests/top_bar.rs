@@ -867,7 +867,7 @@ fn the_clock_ticks_only_while_the_page_is_on_screen() {
 
 #[test]
 fn a_quick_link_keeps_its_colour_when_the_links_are_saved() {
-    let prefs = new_tab_prefs(|_| {});
+    let prefs = new_tab_prefs(|p| p.show_links = true);
     run(&format!(
         r##"
         var links = [
@@ -890,7 +890,7 @@ fn a_quick_link_keeps_its_colour_when_the_links_are_saved() {
 
 #[test]
 fn the_form_of_a_quick_link_stays_with_its_link() {
-    let prefs = new_tab_prefs(|_| {});
+    let prefs = new_tab_prefs(|p| p.show_links = true);
     run(&format!(
         r##"
         function given(list) {{ show(1, "", {{ newTab: {{ quickLinks: list, prefs: {prefs}, notes: "", engines: [] }} }}); }}
@@ -922,7 +922,7 @@ fn the_form_of_a_quick_link_stays_with_its_link() {
 
 #[test]
 fn a_double_click_removes_one_quick_link() {
-    let prefs = new_tab_prefs(|_| {});
+    let prefs = new_tab_prefs(|p| p.show_links = true);
     run(&format!(
         r##"
         var list = ["a", "b", "c"].map(function (name) {{ return {{ title: name, url: "https://" + name + ".example/" }}; }});
