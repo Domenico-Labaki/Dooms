@@ -627,7 +627,7 @@ impl Default for Appearance {
             custom_theme: CustomTheme::default(),
             saved_themes: Vec::new(),
             accent_color: DEFAULT_ACCENT.to_string(),
-            accent_from_theme: true,
+            accent_from_theme: false,
             private_tint: PrivateTint::default(),
             corner_style: CornerStyle::default(),
             border_intensity: BorderIntensity::default(),
@@ -636,7 +636,7 @@ impl Default for Appearance {
             sidebar_width: 224,
             sidebar_collapsed: false,
             layout_before_sidebar: None,
-            hover_expand_sidebar: false,
+            hover_expand_sidebar: true,
             tab_style: TabStyle::default(),
             tab_width: TabWidth::default(),
             tab_overflow: TabOverflow::default(),
@@ -1390,6 +1390,12 @@ impl Config {
     /// Repair values that came from disk or from the settings page so the rest
     /// of the app can trust them.
     pub fn sanitize(&mut self) {
+        // Retired preferences can still be present in imported profiles.
+        self.tabs.confirm_close_multiple = false;
+        self.appearance.hover_expand_sidebar = true;
+        self.appearance.theme = Theme::DefaultDark;
+        self.appearance.light_theme = Theme::CleanLight;
+        self.appearance.accent_from_theme = false;
         self.version = CONFIG_VERSION;
         crate::spaces::sanitize(&mut self.spaces);
         self.updates.sanitize(branding::APP_VERSION);
@@ -2043,9 +2049,8 @@ mod tests {
         assert_eq!(tabs(2), [false; 3], "chosen in this version");
     }
 
-    /// Themes bring their own accent now. What people saw before stays as it was.
     #[test]
-    fn an_update_changes_nobodys_colours() {
+    fn legacy_palettes_keep_the_mode_and_custom_accent() {
         let look = |theme: &str, mode: &str, accent: &str| {
             let old = serde_json::json!({
                 "version": 1,
@@ -2061,8 +2066,8 @@ mod tests {
         let blue = || DEFAULT_ACCENT.to_string();
         for (theme, mode, accent, dark, light) in [
             ("default-dark", "dark", DEFAULT_ACCENT, Theme::DefaultDark, Theme::DefaultDark),
-            ("nord-dark", "dark", DEFAULT_ACCENT, Theme::NordDark, Theme::NordDark),
-            ("nord-dark", "system", "#4CC38A", Theme::NordDark, Theme::CleanLight),
+            ("nord-dark", "dark", DEFAULT_ACCENT, Theme::DefaultDark, Theme::DefaultDark),
+            ("nord-dark", "system", "#4CC38A", Theme::DefaultDark, Theme::CleanLight),
             ("nord-dark", "light", DEFAULT_ACCENT, Theme::CleanLight, Theme::CleanLight),
             // The light theme sat in the only place for a theme, and the mode decided.
             ("clean-light", "dark", DEFAULT_ACCENT, Theme::DefaultDark, Theme::DefaultDark),
@@ -2072,8 +2077,7 @@ mod tests {
             assert_eq!(look(theme, mode, &accent), ((dark, accent.clone()), (light, accent.clone())), "{theme} {mode}");
         }
         assert_eq!(look("default-dark", "dark", DEFAULT_ACCENT).0.1, blue());
-        // A new profile takes the accent of each theme.
-        assert!(Config::default().appearance.accent_from_theme);
+        assert!(!Config::default().appearance.accent_from_theme);
     }
 
     #[test]

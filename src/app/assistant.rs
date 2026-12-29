@@ -104,6 +104,10 @@ impl Browser {
             self.stop_assistant();
         }
     }
+    pub(super) fn forget_space_history(&mut self, id: u32) {
+        self.assistant.history.remove(&id);
+    }
+
     pub(super) fn stop_assistant(&mut self) {
         if let Some(worker) = self.assistant.worker.take() {
             worker.store(true, Ordering::Release);

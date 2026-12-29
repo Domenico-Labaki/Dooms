@@ -36,6 +36,57 @@ window.mb.update(s)
 });
 await page.waitForTimeout(300);
 await page.screenshot({path:'target/axis-checks/chrome.png'});
+assert.equal(await page.locator("#axis-caption").count(),0);
+await page.evaluate(()=>{MB.meta.keys={"new-tab":"Ctrl+T","open-settings":"Ctrl+,","back":"Alt+Left","focus-address-bar":"Ctrl+L","open-downloads":"Ctrl+J","toggle-sidebar":"Ctrl+B","close-tab":"Ctrl+W","reload":"Ctrl+R"}});
+await page.keyboard.down("Control");
+const hints=await page.locator(".ax-keycap").allTextContents();
+assert(hints.includes("T") && hints.includes(","),JSON.stringify(hints));
+for (const [control,key] of [["#new-tab","T"],["#address","L"],["#settings",","]]) {
+  const button=await page.locator(control).boundingBox();
+  const badge=await page.locator(".ax-keycap").filter({hasText:key}).first().boundingBox();
+  if (button.width>80) {
+    assert(Math.abs(button.y+button.height/2-badge.y-badge.height/2)<1);
+    assert(Math.abs(button.x+button.width-badge.x-badge.width-7)<1);
+  } else {
+    assert(badge.y+badge.height>button.y+button.height);
+  }
+}
+assert.equal(await page.locator("#ntp-kbd").textContent(),"K");
+await page.screenshot({path:"target/axis-checks/hints.png"});
+await page.keyboard.up("Control");
+assert.equal(await page.locator(".ax-keycap").count(),0);
+await page.mouse.move(600,400);
+await page.keyboard.down("Control");
+const tabY=async()=> (await page.locator("#sidebar .tab").first().boundingBox()).y;
+const startY=await tabY();
+async function checkHint() {
+  const r=await page.locator("#sidebar-toggle").boundingBox();
+  const badge=await page.locator(".ax-keycap").filter({hasText:/^B$/}).boundingBox();
+  assert(Math.abs(badge.x+badge.width-r.x-r.width-2)<1);
+}
+await page.evaluate(()=>{s.sidebarWidth=48;Object.assign(s.appearance,{sidebarWidth:224,sidebarCollapsed:true,hoverExpandSidebar:true});mb.update(s)});
+await page.waitForTimeout(350);
+await checkHint();
+assert.equal(await tabY(),startY);
+assert.equal(await page.locator("#axis-switch button:visible").count(),1);
+const closeHint=await page.locator(".ax-keycap").filter({hasText:/^W$/}).boundingBox();
+assert(closeHint.x+closeHint.width<=48);
+assert(await page.locator("#axis-orbit").isVisible());
+await page.screenshot({path:"target/axis-checks/rail.png"});
+await page.mouse.move(10,230);
+await page.waitForSelector("html[data-sidebar-open]");
+await page.waitForTimeout(350);
+await checkHint();
+assert.equal(await tabY(),startY);
+assert.equal(await page.locator("#axis-switch button:visible").count(),3);
+assert(await page.locator("#axis-name").isVisible());
+await page.screenshot({path:"target/axis-checks/hover.png"});
+await page.mouse.move(600,400);
+await page.waitForSelector("html[data-sidebar-open]",{state:"detached"});
+await page.evaluate(()=>{s.sidebarWidth=224;s.appearance.sidebarCollapsed=false;mb.update(s)});
+await page.waitForTimeout(300);
+await checkHint();
+await page.keyboard.up("Control");
 const first=await page.locator('#axis-switch').boundingBox();
 await page.locator('[data-folder="1"]').focus();
 await page.keyboard.press("Enter");
@@ -44,6 +95,7 @@ await page.evaluate(()=>{s.spaces[0].expanded=[]; mb.update(s)});
 assert.equal(await page.locator('.ax-link').count(),0);
 assert.deepEqual(first,await page.locator('#axis-switch').boundingBox());
 await page.locator('.ax-folder button').first().click();
+assert.equal(await page.locator(".ax-icons button").count(),60);
 await page.locator('.ax-icons button').nth(3).click();
 assert.equal((await page.evaluate(()=>sent.filter(e=>e.cmd==='space').at(-1))).edit.icon,'home');
 await page.locator('#axis-switch button').nth(1).click();
@@ -53,6 +105,23 @@ await page.evaluate(()=>{s.appearance.resolvedTheme='clean-light';s.spaceId=2;s.
 await page.locator('#axis-details button').click();
 assert.equal(await page.locator('#axis-edit').evaluate(el=>getComputedStyle(el).animationName),'none');
 await page.screenshot({path:'target/axis-checks/chrome2.png'});
+const removeSpace=page.getByRole('button',{name:'Delete Space',exact:true});
+await removeSpace.click();
+assert.equal(await page.locator('#axis-edit select option').count(),3);
+assert.match(await page.locator('#axis-edit').innerText(),/5 tabs.*2 bookmarks.*3 folders/);
+await page.screenshot({path:'target/axis-checks/delete-space.png'});
+await page.getByRole('button',{name:'Cancel',exact:true}).click();
+await removeSpace.click();
+await page.locator('#axis-edit select').selectOption("3");
+await page.getByRole('button',{name:'Move & delete'}).click();
+assert.deepEqual((await page.evaluate(()=>sent.filter(e=>e.cmd==='space').at(-1))).edit,
+  {action:'delete',destination:3,tabs:5,folders:3,bookmarks:2});
+await page.getByRole('button',{name:'Cancel',exact:true}).click();
+await removeSpace.click();
+await page.locator('#axis-edit select').selectOption("");
+await page.getByRole('button',{name:'Delete forever'}).click();
+assert.equal((await page.evaluate(()=>sent.filter(e=>e.cmd==='space').at(-1))).edit.destination,null);
+await page.getByRole('button',{name:'Cancel',exact:true}).click();
 await page.keyboard.press('Escape');
 assert.equal(await page.locator('#axis-edit').isVisible(),false);
 await page.locator('#axis-chat').click();

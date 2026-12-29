@@ -390,6 +390,15 @@ impl TabManager {
         self.next_group_id = self.next_group_id.max(previous.next_group_id);
     }
 
+    // Live Spaces share the window's ID sequence, so WebViews keep their tab IDs.
+    pub(crate) fn absorb_space(&mut self, mut other: Self) {
+        self.continue_ids(&other);
+        self.groups.append(&mut other.groups);
+        self.tabs.append(&mut other.tabs);
+        self.tabs.sort_by_key(|tab| !tab.pinned);
+        self.mru.append(&mut other.mru);
+    }
+
     pub fn tabs(&self) -> &[Tab] {
         &self.tabs
     }

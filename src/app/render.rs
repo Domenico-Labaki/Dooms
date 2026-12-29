@@ -111,6 +111,7 @@ struct UpdatePill<'a> {
 #[serde(rename_all = "camelCase")]
 struct ChromeState<'a> {
     space_id: u32,
+    space_bookmark_count: usize,
     spaces: &'a [crate::spaces::Space],
     folders: &'a [crate::storage::BookmarkFolder],
     favorites: Vec<LinkInfo<'a>>,
@@ -288,6 +289,7 @@ impl Browser {
         };
         ChromeState {
             space_id: self.live.id,
+            space_bookmark_count: self.bookmarks.len(),
             spaces: if side { &self.config.spaces } else { &[] },
             folders: if side { &self.bookmark_folders } else { &[] },
             favorites: if side { self.config.quick_links.iter().map(|l| self.link_info(l)).collect() } else { vec![] },

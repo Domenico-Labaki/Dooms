@@ -259,7 +259,7 @@ impl Waiting {
 mod tests {
     use super::*;
     use crate::adblock::AdBlockTier;
-    use crate::config::{StartupBehavior, Theme};
+    use crate::config::StartupBehavior;
     use crate::navigation::SearchEngine;
 
     fn backup(change: impl Fn(&mut Config), scripts: Value) -> String {
@@ -294,7 +294,7 @@ mod tests {
         let now = Config::default();
         let file = backup(
             |c| {
-                c.appearance.theme = Theme::NordDark;
+                c.appearance.accent_color = "#3984ef".into();
                 c.default_zoom = 120;
                 c.search.engine = SearchEngine::Custom;
                 c.search.custom_url = "https://user:pw@evil.example/?key=1&q=%s".into();

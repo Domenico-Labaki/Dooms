@@ -168,9 +168,7 @@ mod tests {
     fn a_file_may_have_only_a_part_or_everything() {
         let now = chosen();
         let found = read(r#"{"appearance":{"theme":"oled-black","unheardOf":1}}"#, &now).unwrap().config;
-        let mut only_the_theme = now.clone();
-        only_the_theme.appearance.theme = Theme::OledBlack;
-        assert_eq!(found, only_the_theme);
+        assert_eq!(found, now, "a retired palette leaves the current mode and accent unchanged");
         // Of a newer version, with things that this one doesn't have.
         let newer = json!({
             "version": 9,
@@ -188,7 +186,7 @@ mod tests {
         all.appearance.theme = Theme::Dracula;
         let backup = json!({ "formatVersion": 1, "config": all, "userscripts": [] }).to_string();
         let found = read(&backup, &now).unwrap().config;
-        assert_eq!((found.appearance.theme, found.language.as_str()), (Theme::Dracula, "en"));
+        assert_eq!((found.appearance.theme, found.language.as_str()), (Theme::DefaultDark, "en"));
         assert!(found.shortcuts.is_empty());
     }
 

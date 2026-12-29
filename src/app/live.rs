@@ -18,7 +18,11 @@ pub(super) struct Live {
 impl Live {
     pub fn restore(session: &mut Session, spaces: &[crate::spaces::Space]) -> Self {
         let known = |id| spaces.iter().any(|s| s.id == id && !s.isolated);
-        let id = if known(session.space_id) { session.space_id } else { 1 };
+        let id = if known(session.space_id) {
+            session.space_id
+        } else {
+            spaces.iter().find(|s| !s.isolated).map_or(1, |s| s.id)
+        };
         let sleeping = std::mem::take(&mut session.other_spaces)
             .into_iter()
             .filter(|s| s.space_id != id && known(s.space_id))
@@ -52,8 +56,50 @@ impl Live {
 }
 
 impl Browser {
+    pub(super) fn space_snapshot(&self) -> Vec<crate::storage::backup::Bundle> {
+        let mut current = session_of(&self.tabs, false, false);
+        self.live.save(&mut current, false);
+        let mut saved = std::mem::take(&mut current.other_spaces);
+        saved.push(current);
+        self.config.spaces.iter().filter(|s| !s.isolated).map(|space| {
+            let entry = saved.iter().position(|s| s.space_id == space.id).map(|i| saved.swap_remove(i)).unwrap_or_default();
+            crate::storage::backup::Bundle {
+                space: space.clone(),
+                tabs: entry.tabs,
+                groups: entry.groups,
+                folders: Vec::new(),
+                bookmarks: Vec::new(),
+            }
+        }).collect()
+    }
+
+    pub(super) fn install_spaces(&mut self, copies: Vec<crate::storage::backup::Bundle>) {
+        for copy in copies {
+            let id = copy.space.id;
+            self.config.spaces.push(copy.space);
+            if !copy.tabs.is_empty() {
+                self.live.sleeping.insert(id, Session {
+                    space_id: id, tabs: copy.tabs, groups: copy.groups, ..Default::default()
+                });
+            }
+        }
+        crate::spaces::sanitize(&mut self.config.spaces);
+        self.save_config();
+        self.save_session(Instant::now());
+        self.mark_changed();
+    }
+
     pub(super) fn edit_space(&mut self, from: u32, edit: Edit) {
+        if matches!(edit, Edit::Create { .. }) && self.queries.values().any(|q| matches!(q, QueryTarget::SpaceTransfer(..))) {
+            return;
+        }
         if !self.is_normal() || self.live.id != from {
+            return;
+        }
+        if let Edit::Delete { destination, tabs, bookmarks, folders } = edit {
+            if let Err(message) = self.delete_space(from, destination, tabs, bookmarks, folders) {
+                self.views.eval_chrome(&format!("window.axisSpaces?.deleteError({})", serde_json::json!(message)));
+            }
             return;
         }
         if let Edit::Folder { folder, .. } = &edit
@@ -68,12 +114,48 @@ impl Browser {
                 self.views.eval_chrome("window.axisSpaces?.isolationError()");
             }
         } else if to != from {
-            self.change_space(to);
+            self.change_space(to, false);
         }
         self.mark_changed();
     }
 
-    fn change_space(&mut self, to: u32) {
+    fn delete_space(
+        &mut self, from: u32, destination: Option<u32>, tabs: usize, bookmarks: usize, folders: usize,
+    ) -> Result<(), &'static str> {
+        if !self.is_only_window() {
+            return Err("Close other browser windows before deleting a Space.");
+        }
+        if self.queries.values().any(|q| matches!(q, QueryTarget::SpaceTransfer(..) | QueryTarget::ImportReply { .. })) {
+            return Err("Wait for the current import or export to finish.");
+        }
+        let mut remaining = self.config.spaces.clone();
+        let index = remaining.iter().position(|s| s.id == from && !s.isolated).ok_or("Space unavailable.")?;
+        let old = remaining.remove(index);
+        let target = remaining.iter_mut()
+            .find(|s| !s.isolated && destination.is_none_or(|id| id == s.id))
+            .ok_or("Keep at least one shared Space.")?;
+        let to = target.id;
+        if destination.is_some() {
+            target.icons.extend(old.icons);
+            target.expanded.extend(old.expanded);
+        }
+        if tabs != self.tabs.len() || bookmarks != self.bookmarks.len() || folders != self.bookmark_folders.len() {
+            return Err("Contents changed. Review the Space again.");
+        }
+        // Serialize this one destructive operation with pending edits before switching the live window.
+        let (done, result) = std::sync::mpsc::channel();
+        self.storage.send(Job::DeleteSpace { destination, bookmarks, folders, done });
+        if result.recv() != Ok(true) {
+            return Err("Could not delete this Space. Check the contents and try again.");
+        }
+        self.config.spaces = remaining;
+        self.forget_space_history(from);
+        self.save_config();
+        self.change_space(to, destination.is_some());
+        Ok(())
+    }
+
+    fn change_space(&mut self, to: u32, move_tabs: bool) {
         self.stop_assistant();
         self.leave_page_full_screen(None);
         self.hide_overlay();
@@ -114,7 +196,20 @@ impl Browser {
         let (mut next, workspace) = self.live.parked.remove(&to).unwrap_or_default();
         next.continue_ids(&self.tabs);
         let leaving = std::mem::replace(&mut self.tabs, next);
-        self.live.parked.insert(old, (leaving, self.workspace.take()));
+        let removed = !self.config.spaces.iter().any(|s| s.id == old);
+        let moved = if !removed {
+            self.live.parked.insert(old, (leaving, self.workspace.take()));
+            None
+        } else if move_tabs {
+            Some(leaving)
+        } else {
+            for tab in leaving.tabs() {
+                self.revoke_page(tab.id);
+                self.forget_tab_data(tab.id);
+                self.views.close_tab_view(tab.id);
+            }
+            None
+        };
         self.live.id = to;
         self.workspace = workspace;
         self.storage.select_space(to);
@@ -132,6 +227,13 @@ impl Browser {
             front
         } else {
             self.tabs.active_id()
+        };
+        let front = if let Some(tabs) = moved {
+            let active = tabs.active_id();
+            self.tabs.absorb_space(tabs);
+            front.or(active)
+        } else {
+            front
         };
         let ids: Vec<_> = self.tabs.tabs().iter().map(|t| t.id).collect();
         for id in ids {
@@ -195,6 +297,14 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn removed_default_falls_back_to_first_shared_space() {
+        let mut spaces = crate::spaces::defaults();
+        spaces.remove(0);
+        let mut session = Session { space_id: 1, ..Default::default() };
+        assert_eq!(Live::restore(&mut session, &spaces).id, 2);
+    }
+
     #[test]
     fn lazy_restore_separates_ids_and_sessions() {
         let mut first = TabManager::new();

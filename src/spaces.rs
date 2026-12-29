@@ -4,7 +4,68 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_SPACES: usize = 12;
-const ICONS: &[&str] = &["folder", "study", "code", "home", "book", "star", "globe", "box", "file", "terminal"];
+const ICONS: &[&str] = &[
+    "folder",
+    "study",
+    "code",
+    "home",
+    "book",
+    "star",
+    "globe",
+    "box",
+    "file",
+    "terminal",
+    "work",
+    "mail",
+    "calendar",
+    "inbox",
+    "chart",
+    "wallet",
+    "card",
+    "shop",
+    "gift",
+    "tag",
+    "heart",
+    "music",
+    "play",
+    "film",
+    "camera",
+    "photo",
+    "pen",
+    "brush",
+    "diamond",
+    "coffee",
+    "moon",
+    "sun",
+    "cloud",
+    "bolt",
+    "leaf",
+    "pine",
+    "mountains",
+    "tent",
+    "boat",
+    "plane",
+    "flag",
+    "map",
+    "pin",
+    "compass",
+    "lab",
+    "pulse",
+    "shield",
+    "lock",
+    "monitor",
+    "phone",
+    "server",
+    "grid",
+    "branch",
+    "list",
+    "check",
+    "clock",
+    "hourglass",
+    "crown",
+    "game",
+    "person",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,7 +128,8 @@ pub fn sanitize(spaces: &mut Vec<Space>) {
         s.icons.retain(|k, v| *k > 0 && ICONS.contains(&v.as_str()));
         s.id > 0 && !s.name.is_empty() && ids.insert(s.id)
     });
-    if !ids.contains(&1) {
+    spaces.truncate(MAX_SPACES);
+    if !spaces.iter().any(|s| !s.isolated) {
         spaces.insert(0, defaults().remove(0));
     }
     spaces.truncate(MAX_SPACES);
@@ -77,6 +139,12 @@ pub fn sanitize(spaces: &mut Vec<Space>) {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Delete {
+        destination: Option<u32>,
+        tabs: usize,
+        bookmarks: usize,
+        folders: usize,
+    },
     Switch {
         to: u32,
         scroll: u32,
@@ -191,6 +259,18 @@ mod tests {
         assert_eq!(restored.spaces[0].scroll, 160);
         assert_eq!(restored.spaces[0].icons[&3], "star");
         assert!(restored.spaces[0].expanded.contains(&3));
+    }
+
+    #[test]
+    fn removed_first_space_stays_removed() {
+        let mut spaces = defaults();
+        spaces.remove(0);
+        sanitize(&mut spaces);
+        assert_eq!(spaces[0].id, 2);
+        spaces.truncate(1);
+        spaces[0].isolated = true;
+        sanitize(&mut spaces);
+        assert!(spaces.iter().any(|s| !s.isolated));
     }
 
     #[test]

@@ -731,6 +731,8 @@ pub enum IpcMessage {
     },
     /// Export portable settings + theme + privacy + userscripts JSON.
     ExportPortableConfig,
+    ExportSpaces,
+    ImportSpaces { json: String },
     /// Save the colours of the custom theme as a file.
     ExportTheme { theme: crate::config::CustomTheme },
     /// Say what a file with settings would change (`import_preview`). `whole`: everything of a backup, or
@@ -1017,6 +1019,8 @@ impl IpcMessage {
             | Self::ExportBookmarksHtml
             | Self::ImportBookmarksHtml { .. }
             | Self::ExportPortableConfig
+            | Self::ExportSpaces
+            | Self::ImportSpaces { .. }
             | Self::PreviewImport { .. }
             | Self::AnswerImport { .. }
             | Self::ExportCustomization
@@ -1198,7 +1202,7 @@ pub const IMPORT_LIMIT: usize = 16 * 1024 * 1024;
 /// Whether the message carries a whole file. The command is always its first field.
 pub fn is_import(body: &str) -> bool {
     let start = &body.as_bytes()[..body.len().min(48)];
-    ["importBookmarksHtml", "previewImport", "vaultImportPasswordsCsv"]
+    ["importBookmarksHtml", "importSpaces", "previewImport", "vaultImportPasswordsCsv"]
         .iter()
         .any(|cmd| start.windows(cmd.len()).any(|part| part == cmd.as_bytes()))
 }
@@ -1398,6 +1402,8 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
                 | M::ExportBookmarksHtml
                 | M::ImportBookmarksHtml { .. }
                 | M::ExportPortableConfig
+                | M::ExportSpaces
+                | M::ImportSpaces { .. }
                 | M::ExportTheme { .. }
                 | M::PreviewImport { .. }
                 | M::AnswerImport { .. }

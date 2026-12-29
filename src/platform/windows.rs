@@ -93,7 +93,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
     SendMessageW, SetWindowLongPtrW, SetWindowLongW, SetWindowPos, WA_ACTIVE, WA_CLICKACTIVE, DEVICE_NOTIFY_WINDOW_HANDLE, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
     PBT_POWERSETTINGCHANGE, SC_KEYMENU, WM_ACTIVATE, WM_POWERBROADCAST, WM_SETTINGCHANGE,
-    WM_APPCOMMAND, WM_CLOSE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDOWN,
+    WM_APPCOMMAND, WM_CLOSE, WM_GETMINMAXINFO, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYUP, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDOWN,
     WM_SIZE, WM_SYSCOMMAND, WM_SYSKEYDOWN, WM_XBUTTONDOWN, WNDPROC, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU,
     WINDOWPLACEMENT, WS_THICKFRAME, WindowFromPoint, XBUTTON1, XBUTTON2,
 };
@@ -596,6 +596,18 @@ fn key_of(vk: u32, ctrl: bool) -> Option<Key> {
 
 /// What the browser does with this key and the ones that are held. The right Alt key comes with a Ctrl
 /// that nobody pressed on keyboards where it writes letters (AltGr).
+// Read only modifiers. Never consume the page's keyboard event for a hint.
+fn hint_mask(vk: u32, down: bool) -> Option<u8> {
+    let bit = match vk {
+        0x11 | 0xa2 | 0xa3 => 1,
+        0x12 | 0xa4 | 0xa5 => 2,
+        0x10 | 0xa0 | 0xa1 => 4,
+        _ => return None,
+    };
+    let mask = u8::from(key_down(VK_CONTROL)) | (u8::from(key_down(VK_MENU)) << 1) | (u8::from(key_down(VK_SHIFT)) << 2);
+    Some(if down { mask | bit } else { mask & !bit })
+}
+
 fn keys_pressed(vk: u32) -> Option<keys::Pressed> {
     if key_down(VK_RMENU) && key_down(VK_LCONTROL) {
         return None;
@@ -809,7 +821,16 @@ unsafe extern "system" fn frameless_wndproc(hwnd: HWND, msg: u32, wparam: WPARAM
             }
             call_orig(orig_proc, hwnd, msg, wparam, lparam)
         }
+        WM_KEYUP | WM_SYSKEYUP => {
+            if let (Some(cb), Some(mask)) = (&on_signal, hint_mask(wparam.0 as u32, false)) {
+                cb(WindowEventSignal::Modifiers(mask));
+            }
+            call_orig(orig_proc, hwnd, msg, wparam, lparam)
+        }
         WM_KEYDOWN | WM_SYSKEYDOWN => {
+            if let (Some(cb), Some(mask)) = (&on_signal, hint_mask(wparam.0 as u32, true)) {
+                cb(WindowEventSignal::Modifiers(mask));
+            }
             if let Some(cb) = &on_signal {
                 let vk = wparam.0 as u32;
                 if vk == u32::from(VK_BROWSER_BACK.0) {
@@ -2402,14 +2423,18 @@ fn install_accelerator_hook(
                 let Some(args) = args else { return Ok(()) };
                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
                 args.KeyEventKind(&mut kind)?;
-                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+                let Some(signal) = window_signal.borrow().clone() else {
                     return Ok(());
-                }
-                if window_signal.borrow().is_none() {
-                    return Ok(());
-                }
+                };
                 let mut vk = 0u32;
                 args.VirtualKey(&mut vk)?;
+                if let Some(mask) = hint_mask(vk, down) {
+                    signal(WindowEventSignal::Modifiers(mask));
+                }
+                if !down {
+                    return Ok(());
+                }
                 if vk == u32::from(VK_BROWSER_BACK.0) {
                     emit_nav_slot(&window_signal, false);
                     let _ = args.SetHandled(true);

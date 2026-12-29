@@ -766,6 +766,38 @@ impl Store {
 
     // -------------------------------------------------------------- bookmarks
 
+    // Space IDs scope rows, but folder IDs are global. Keep them intact on a move.
+    fn delete_space(&mut self, destination: Option<u32>, bookmarks: usize, folders: usize) -> rusqlite::Result<bool> {
+        let from = self.space.load(Ordering::Relaxed);
+        if from == 0 || destination == Some(from) || destination == Some(0) {
+            return Ok(false);
+        }
+        let tx = self.conn.transaction()?;
+        let counts: (i64, i64) = tx.query_row(
+            "SELECT (SELECT count(*) FROM bookmarks WHERE space_id=?1),
+                    (SELECT count(*) FROM bookmark_folders WHERE space_id=?1)",
+            [from], |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if counts != (bookmarks as i64, folders as i64) {
+            return Ok(false);
+        }
+        if let Some(to) = destination {
+            tx.execute("UPDATE bookmark_folders SET space_id=?1 WHERE space_id=?2", params![to, from])?;
+            // Keep the destination's entry for a URL already bookmarked there.
+            tx.execute("DELETE FROM bookmarks WHERE space_id=?1 AND url IN (SELECT url FROM bookmarks WHERE space_id=?2)",
+                params![from, to])?;
+            tx.execute("UPDATE bookmarks SET space_id=?1, position=position+
+                (SELECT coalesce(max(position),0) FROM bookmarks WHERE space_id=?1) WHERE space_id=?2", params![to, from])?;
+            tx.execute("UPDATE import_batches SET space_id=?1 WHERE space_id=?2", params![to, from])?;
+        } else {
+            tx.execute("DELETE FROM bookmarks WHERE space_id=?1", [from])?;
+            tx.execute("DELETE FROM bookmark_folders WHERE space_id=?1", [from])?;
+            tx.execute("DELETE FROM import_batches WHERE space_id=?1", [from])?;
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
     pub fn add_bookmark(&self, url: &str, title: &str, at: i64) -> rusqlite::Result<bool> {
         self.add_bookmark_in_folder(url, title, at, None)
     }
@@ -1887,7 +1919,12 @@ impl Store {
 /// Opaque routing tag chosen by the caller; echoed in the answer.
 pub type Tag = u64;
 
+#[path = "space_backup.rs"]
+pub mod backup;
+
 pub enum Query {
+    BackupSpaces(Vec<backup::Bundle>),
+    RestoreSpaces(String, Vec<crate::spaces::Space>),
     History {
         text: String,
         limit: usize,
@@ -1924,6 +1961,8 @@ pub enum Query {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
+    SpaceBackup(Result<Vec<u8>, String>),
+    SpaceRestore(Result<Vec<backup::Bundle>, String>),
     /// The database could not be read.
     Failed,
     History {
@@ -1988,6 +2027,12 @@ type FaviconResponder = Box<dyn FnOnce(Option<(String, Vec<u8>)>) + Send>;
 type FileResponder = Box<dyn FnOnce(Option<Vec<u8>>) + Send>;
 
 pub enum Job {
+    DeleteSpace {
+        destination: Option<u32>,
+        bookmarks: usize,
+        folders: usize,
+        done: mpsc::Sender<bool>,
+    },
     RecordVisit {
         url: String,
         title: String,
@@ -2274,6 +2319,10 @@ fn handle(
 ) -> rusqlite::Result<()> {
     let now = unix_now();
     match job {
+        Job::DeleteSpace { destination, bookmarks, folders, done } => {
+            let ok = store.delete_space(destination, bookmarks, folders)?;
+            let _ = done.send(ok);
+        }
         Job::RecordVisit { url, title } => store.record_visit(&url, &title, now)?,
         Job::SetTitle { url, title } => store.set_title(&url, &title)?,
         Job::DeleteHistory { url } => store.delete_history_url(&url)?,
@@ -2304,6 +2353,8 @@ fn handle(
                     }
                     Answer::FaviconKeys(out)
                 }
+                Query::BackupSpaces(spaces) => Answer::SpaceBackup(store.backup_spaces(spaces)),
+                Query::RestoreSpaces(raw, existing) => Answer::SpaceRestore(store.restore_spaces(&raw, &existing)),
                 Query::BookmarkFolders => Answer::BookmarkFolders(store.list_bookmark_folders()),
                 Query::LatestImportBatch => Answer::LatestImportBatch(store.latest_import_batch()),
                 Query::Stats { range } => Answer::StatsLoaded(Box::new(store.query_stats(range)?)),
@@ -2473,7 +2524,7 @@ fn handle(
 mod tests {
     use super::*;
 
-    fn store() -> Store {
+    pub(super) fn store() -> Store {
         Store::open_in_memory().unwrap()
     }
 
@@ -2721,6 +2772,29 @@ mod tests {
         // The first letter of every address there is.
         let elapsed = best(&|| assert!(s.complete("s", 20_000).unwrap().is_some()));
         assert!(elapsed.as_millis() < 500, "complete took {elapsed:?}");
+    }
+
+    #[test]
+    fn remove_space_checks_counts_and_preserves_destination() {
+        let mut db = store();
+        let folder = db.create_bookmark_folder("Notes", None, false).unwrap();
+        db.add_bookmark_in_folder("https://a.test/", "A", 1, Some(folder.id)).unwrap();
+        db.add_bookmark("https://b.test/", "B", 2).unwrap();
+        db.space.store(2, Ordering::Relaxed);
+        db.add_bookmark("https://b.test/", "Existing", 3).unwrap();
+        db.space.store(1, Ordering::Relaxed);
+        assert!(!db.delete_space(None, 1, 1).unwrap());
+        assert!(!db.delete_space(Some(1), 2, 1).unwrap());
+        assert!(db.delete_space(Some(2), 2, 1).unwrap());
+        assert!(db.bookmarks("").unwrap().is_empty());
+        assert!(db.list_bookmark_folders().is_empty());
+        db.space.store(2, Ordering::Relaxed);
+        let rows = db.bookmarks("").unwrap();
+        assert_eq!(rows[0].title, "Existing");
+        assert_eq!(rows[1].folder_id, Some(folder.id));
+        assert!(db.delete_space(None, 2, 1).unwrap());
+        assert!(db.bookmarks("").unwrap().is_empty());
+        assert!(db.list_bookmark_folders().is_empty());
     }
 
     #[test]

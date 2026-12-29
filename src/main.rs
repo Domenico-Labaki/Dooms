@@ -443,8 +443,24 @@ fn main() {
             }
             Event::WindowEvent { window_id, event, .. } => match event {
                 WindowEvent::CloseRequested => {
-                    if !windows.get_mut(&window_id).is_some_and(Browser::asks_before_closing) {
+                    if windows.get(&window_id).is_some_and(Browser::is_normal) {
+                        quit = true;
+                    } else {
                         close_window(&mut windows, &mut primary_window_id, window_id, false);
+                    }
+                }
+                WindowEvent::Focused(false) => {
+                    if let Some(b) = windows.get(&window_id) {
+                        b.shortcut_hints(0);
+                    }
+                }
+                WindowEvent::ModifiersChanged(keys) => {
+                    if let Some(b) = windows.get(&window_id) {
+                        let mask = u8::from(keys.control_key())
+                            | (u8::from(keys.alt_key()) << 1)
+                            | (u8::from(keys.shift_key()) << 2)
+                            | (u8::from(keys.super_key()) << 3);
+                        b.shortcut_hints(mask);
                     }
                 }
                 WindowEvent::Focused(true) => {
@@ -546,7 +562,7 @@ fn main() {
             quit = true;
             windows.values_mut().filter(|b| !b.is_private()).for_each(Browser::will_restart);
         }
-        if quit {
+        if quit || windows.values().any(|b| b.is_normal() && b.exit_requested()) {
             let open: Vec<WindowId> = windows.keys().copied().collect();
             for id in open {
                 close_window(&mut windows, &mut primary_window_id, id, true);

@@ -153,6 +153,14 @@ impl Browser {
         .collect()
     }
 
+    fn settings_config(&self) -> crate::config::Config {
+        let mut config = self.config.clone();
+        if self.is_normal() && let Some(space) = config.spaces.iter().find(|s| s.id == self.live.id) {
+            config.appearance.accent_color.clone_from(&space.accent);
+        }
+        config
+    }
+
     pub(super) fn page_state(&self, tab: TabId, cap: Capability) -> serde_json::Value {
         let stats = json!({
             "tabs": self.tabs.len(),
@@ -169,7 +177,7 @@ impl Browser {
         match cap {
             Capability::Settings => json!({
                 "type": "state",
-                "config": self.config,
+                "config": self.settings_config(),
                 "shortcuts": crate::keys::list(&self.config.language),
                 "appearance": appearance,
                 "stats": stats,
@@ -484,6 +492,29 @@ impl Browser {
                     self.store_download(finish_job(id, item));
                 }
             }
+            Answer::SpaceBackup(result) => {
+                if let Some(QueryTarget::SpaceTransfer(tab, cap)) = target {
+                    let reply = match result.and_then(|data| self.save_export("axis-spaces.json", &data, true).map_err(|e| e.to_string())) {
+                        Ok(path) => json!({"type":"spaceResult", "path":path}),
+                        Err(error) => json!({"type":"spaceResult", "error":error}),
+                    };
+                    self.send_to_page(tab, cap, &reply);
+                }
+            }
+            Answer::SpaceRestore(result) => {
+                if let Some(QueryTarget::SpaceTransfer(tab, cap)) = target {
+                    let reply = match result {
+                        Ok(copies) => {
+                            let count = copies.len();
+                            self.install_spaces(copies);
+                            self.send_page_state(tab, cap);
+                            json!({"type":"spaceResult", "count":count})
+                        }
+                        Err(error) => json!({"type":"spaceResult", "error":error}),
+                    };
+                    self.send_to_page(tab, cap, &reply);
+                }
+            }
             Answer::BookmarksChanged => {
                 if !self.is_private() {
                     self.query(QueryTarget::BookmarkCache, Query::Bookmarks { text: String::new() });
@@ -505,6 +536,7 @@ impl Browser {
             Answer::Failed => {
                 let failed = json!({ "type": "readFailed" });
                 match target {
+                    Some(QueryTarget::SpaceTransfer(tab, cap)) => self.send_to_page(tab, cap, &json!({"type":"spaceResult","error":"Storage unavailable."})),
                     Some(QueryTarget::Page(tab, cap)) => self.send_to_page(tab, cap, &failed),
                     // The numbers of the statistics come without a tag.
                     None if event.tag == 0 => {

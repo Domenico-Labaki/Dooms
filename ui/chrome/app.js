@@ -478,11 +478,13 @@
     sidebarTimer = null;
     if (sidebarOpen === on) return;
     sidebarOpen = on;
+    window.axisRefreshHints?.();
     clearTimeout(sidebarEnd);
     var root = document.documentElement;
     if (on) {
       delete root.dataset.sidebarClosing;
       root.dataset.sidebarOpen = "";
+      window.axisSpaces?.revealCurrent();
       // The names have to be drawn before the page lets them be seen.
       requestAnimationFrame(function () {
         requestAnimationFrame(function () { if (sidebarOpen) MB.send({ cmd: "openSidebar", on: true }); });
@@ -969,6 +971,7 @@
     }
     if (sidebarOpen && !opensOnHover()) openSidebar(false);
     paintSidebar();
+    window.axisRefreshHints?.();
     var macPad = state.macosTrafficLightsPad || 0;
     if (macPad !== lastMacPad) {
       lastMacPad = macPad;

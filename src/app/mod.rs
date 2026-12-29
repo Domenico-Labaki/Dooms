@@ -485,6 +485,7 @@ pub enum UserEvent {
 enum QueryTarget {
     /// Reply to an internal page in a tab.
     Page(TabId, Capability),
+    SpaceTransfer(TabId, Capability),
     Suggest,
     /// Full bookmark list (bookmarks bar, star state).
     BookmarkCache,
@@ -1563,6 +1564,10 @@ impl Browser {
         self.exit_requested
     }
 
+    pub fn shortcut_hints(&self, mask: u8) {
+        self.views.eval_chrome(&format!("window.axisHints?.({mask})"));
+    }
+
     pub fn relayout(&mut self) {
         let layout = self.layout();
         self.views.relayout(layout, &self.leaving.tabs);
@@ -2157,28 +2162,7 @@ impl Browser {
         }
     }
 
-    fn close_tab(&mut self, id: TabId) {
-        self.revoke_page(id);
-        if self.tabs.get(id).is_none() {
-            return;
-        }
-        let ends_window = self.config.tabs.close_window_with_last_tab || !self.is_normal();
-        if self.tabs.len() == 1 && ends_window && self.downloads.borrow().active_count() > 0 {
-            // The window would take the downloads with it: it stays and shows them.
-            self.open_tab(&InternalPage::Downloads.display_url(), Placement::End);
-        }
-        if self.tabs.len() == 1 {
-            if ends_window {
-                self.exit_requested = true;
-                return;
-            }
-            // Keep the window open with a fresh New Tab.
-            self.open_new_tab(Placement::End);
-        }
-        if self.find.tab == Some(id) {
-            self.close_find();
-        }
-        let old_split = self.tabs.split_view();
+    fn forget_tab_data(&mut self, id: TabId) {
         self.pending_sleep.remove(&id);
         self.clear_block_counts(id);
         self.https_upgraded.remove(&id);
@@ -2207,6 +2191,27 @@ impl Browser {
         maybe_shrink_map(&mut self.tab_errors);
         maybe_shrink_map(&mut self.recent_download_tabs);
         maybe_shrink_map(&mut self.pending_aborts);
+    }
+
+    fn close_tab(&mut self, id: TabId) {
+        self.revoke_page(id);
+        if self.tabs.get(id).is_none() {
+            return;
+        }
+        let ends_window = self.app.is_some() || self.tabs.get(id).is_some_and(|tab| is_new_tab(&tab.url));
+        if self.tabs.len() == 1 {
+            if ends_window {
+                self.exit_requested = true;
+                return;
+            }
+            // Always use the built-in page here, even with a custom start URL.
+            self.open_tab(&InternalPage::NewTab.display_url(), Placement::End);
+        }
+        if self.find.tab == Some(id) {
+            self.close_find();
+        }
+        let old_split = self.tabs.split_view();
+        self.forget_tab_data(id);
         if let Some(outcome) = self.tabs.close(id, Instant::now()) {
             self.views.set_split(self.tabs.split_view());
             if let Some(act) = outcome.activation {
@@ -3039,6 +3044,10 @@ impl Browser {
                 WindowEventSignal::NavigateForward => {
                     self.note_action();
                     self.go_forward();
+                }
+                #[cfg(target_os = "windows")]
+                WindowEventSignal::Modifiers(mask) => {
+                    self.shortcut_hints(mask);
                 }
                 WindowEventSignal::Keys(pressed) => {
                     self.note_action();
@@ -4352,6 +4361,12 @@ impl Browser {
                 }
             }
             IpcMessage::SaveConfig { config, edit } => {
+                if self.is_normal()
+                    && crate::config::is_hex_color(&config.appearance.accent_color)
+                    && let Some(space) = self.config.spaces.iter_mut().find(|s| s.id == self.live.id)
+                {
+                    space.accent.clone_from(&config.appearance.accent_color);
+                }
                 self.apply_config(*config);
                 if let Some(id) = source_tab {
                     let mut state = self.page_state(id, cap);
@@ -4486,6 +4501,19 @@ impl Browser {
             IpcMessage::ExportTheme { theme } => {
                 if let Some(id) = source_tab {
                     self.export_theme(id, cap, &theme);
+                }
+            }
+            transfer @ (IpcMessage::ExportSpaces | IpcMessage::ImportSpaces { .. }) => {
+                if let Some(id) = source_tab {
+                    if !self.is_normal() || self.queries.values().any(|q| matches!(q, QueryTarget::SpaceTransfer(..))) {
+                        self.send_to_page(id, cap, &serde_json::json!({"type":"spaceResult","error":"Use a normal window and finish any pending transfer first."}));
+                    } else {
+                        let query = match transfer {
+                            IpcMessage::ImportSpaces { json } => Query::RestoreSpaces(json, self.config.spaces.clone()),
+                            _ => Query::BackupSpaces(self.space_snapshot()),
+                        };
+                        self.query(QueryTarget::SpaceTransfer(id, cap), query);
+                    }
                 }
             }
             IpcMessage::ExportPortableConfig => {
