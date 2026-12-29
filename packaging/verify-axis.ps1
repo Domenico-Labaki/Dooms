@@ -14,7 +14,7 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
-$repo = 'Domenico-Labaki/Dooms'
+$repo = 'Domenico-Labaki/axis'
 $dir = (Resolve-Path -LiteralPath $Directory).Path
 $manifest = Join-Path $dir 'SHA256SUMS.txt'
 $packages = @("axis-v$Version-windows-x64-portable.zip", "axis-v$Version-windows-x64-setup.exe")

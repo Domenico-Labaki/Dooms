@@ -120,7 +120,7 @@ same GitHub Release before running:
 
 More Information
 ----------------
-Repository & Releases: https://github.com/Domenico-Labaki/Dooms
+Repository & Releases: https://github.com/Domenico-Labaki/axis
 License: MIT (see LICENSE; parts under other licenses are in THIRD-PARTY-NOTICES.md)
 "@
     [System.IO.File]::WriteAllText(

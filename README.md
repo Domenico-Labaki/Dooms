@@ -90,9 +90,9 @@ $env:MB_KEEP_CLIPBOARD = "1"
 cargo test --locked --test engine
 ```
 
-See the [Windows measurements and release gates](benchmarks/AXIS.md) and [candidate notes](packaging/release-notes.md). Automatic checks point at [Axis releases](https://github.com/Domenico-Labaki/Dooms/releases). In-app installation stays disabled while authenticated update verification and rollback are unqualified.
+See the [Windows measurements and release gates](benchmarks/AXIS.md) and [candidate notes](packaging/release-notes.md). Automatic checks point at [Axis releases](https://github.com/Domenico-Labaki/axis/releases). In-app installation stays disabled while authenticated update verification and rollback are unqualified.
 
-The [Windows candidate workflow](https://github.com/Domenico-Labaki/Dooms/actions/runs/52388999605) produced an attested ZIP, installer and SHA256SUMS.txt. To verify all three without launching the browser, follow the [verification instructions](benchmarks/AXIS.md#verify-the-github-packages). Local builds have different hashes. Windows may warn about unknown publishers on unsigned builds.
+The [Windows candidate workflow](https://github.com/Domenico-Labaki/axis/actions/workflows/release.yml) produces an attested ZIP, installer and SHA256SUMS.txt. To verify all three without launching the browser, follow the [verification instructions](benchmarks/AXIS.md#verify-the-github-packages). Local builds have different hashes. Windows may warn about unknown publishers on unsigned builds.
 
 ## Credits
 

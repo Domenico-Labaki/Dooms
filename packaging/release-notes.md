@@ -9,7 +9,7 @@
 - **Assistant** — Compare text from two selected tabs. Review the exact excerpts before sharing them once.
 - **Identity** — Create a Space with an isolated profile to open it in a separate window.
 
-![Spindle](https://raw.githubusercontent.com/Domenico-Labaki/Dooms/axis/beta/assets/icons/axis-128.png)
+![Spindle](https://raw.githubusercontent.com/Domenico-Labaki/axis/axis/beta/assets/icons/axis-128.png)
 
 ## Downloads
 

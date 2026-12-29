@@ -7,7 +7,7 @@ The listed libraries and public suffix data below use the [Mozilla Public Licens
 
 The source code of each one, at the version used, can be downloaded from the page
 given here. The versions of a release are in the `Cargo.lock` file of its source
-code, at <https://github.com/Domenico-Labaki/Dooms>.
+code, at <https://github.com/Domenico-Labaki/axis>.
 
 | Library | Used for | Source code |
 | --- | --- | --- |

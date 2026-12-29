@@ -2,7 +2,7 @@
 
 **Release status · Hold**
 
-The Windows x64 build is a development preview. The comparison target is the unchanged [Gunwale e25ee31](https://github.com/Hansolox80/gunwale/tree/e25ee31e71c52272b4258ef56094dad0b4795fa1). The browser sources used for the local build are recorded in [fd6b540](https://github.com/Domenico-Labaki/Dooms/commit/fd6b540). Candidate and reference executables are identified by their SHA-256 hashes in the raw measurements. A change to the binary requires a new comparison.
+The Windows x64 build is a development preview. The comparison target is the unchanged [Gunwale e25ee31](https://github.com/Hansolox80/gunwale/tree/e25ee31e71c52272b4258ef56094dad0b4795fa1). The browser sources used for the local build are recorded in [fd6b540](https://github.com/Domenico-Labaki/axis/commit/fd6b540). Candidate and reference executables are identified by their SHA-256 hashes in the raw measurements. A change to the binary requires a new comparison.
 
 ## First timing series
 
@@ -48,7 +48,7 @@ Windows UI Automation selected a tab that the loopback server confirmed had not 
 
 ## Build and verification record
 
-The local browser hash was `0675dd3dd895620500fdd54ccddec6339c34f31583770bfb6ab13c32e5d85a4b`. The Gunwale hash was `d23677bdaeb1d8f576862f752050b21d413bee4ad9a0ea57b95308e5c6d656dd`. The independent [hosted candidate build](https://github.com/Domenico-Labaki/Dooms/actions/runs/52388999605) at [b0407ae](https://github.com/Domenico-Labaki/Dooms/commit/b0407ae2e0fc865a4693971fd42c081b7cc8a807) produced a different executable. Do not treat the local timing results as release qualification for the GitHub binaries.
+The local browser hash was `0675dd3dd895620500fdd54ccddec6339c34f31583770bfb6ab13c32e5d85a4b`. The Gunwale hash was `d23677bdaeb1d8f576862f752050b21d413bee4ad9a0ea57b95308e5c6d656dd`. The independent [hosted candidate build](https://github.com/Domenico-Labaki/axis/actions/runs/52388999605) at [b0407ae](https://github.com/Domenico-Labaki/axis/commit/b0407ae2e0fc865a4693971fd42c081b7cc8a807) produced a different executable. Do not treat the local timing results as release qualification for the GitHub binaries.
 
 - The local Windows suite passed 700 tests and Clippy. The three opt-in checks passed separately, including the live update endpoint, blocker benchmark and EasyList comparison with 14,735 sample addresses. Native WebView2 checks passed with the engine tests enabled.
 - A synthetic site verified cookie and local-storage separation between two running profiles. Separate on-disk tests covered history, address suggestions, bookmarks, download records, saved logins, contacts and favicons across reopen and clearing. A forced migration failure preserved the old schema, data and backup and allowed retry.
@@ -58,10 +58,10 @@ The local browser hash was `0675dd3dd895620500fdd54ccddec6339c34f31583770bfb6ab1
 
 ## Verify the GitHub packages
 
-Keep all three files in the same directory. From the repository root in PowerShell, substitute that directory for `$downloads`.
+Keep all three files in the same directory. From the repository root in PowerShell, set `$downloads` to that directory and `$commit` to the full source commit in the release notes.
 
 ```powershell
-./packaging/verify-axis.ps1 -Directory $downloads -Commit b0407ae2e0fc865a4693971fd42c081b7cc8a807
+./packaging/verify-axis.ps1 -Directory $downloads -Commit $commit
 ```
 
 ## Reproduce

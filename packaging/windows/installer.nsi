@@ -1,4 +1,4 @@
-﻿; Axis Windows Installer (NSIS 3.x + MUI2)
+; Axis Windows Installer (NSIS 3.x + MUI2)
 ;
 ; Build from repo root:
 ;   makensis packaging\windows\installer.nsi
@@ -20,7 +20,7 @@ SetCompressor /SOLID lzma
 !define APP_EXE "axis.exe"
 !define APP_ID "io.github.DomenicoLabaki.Axis"
 !define APP_PUBLISHER "Axis Browser"
-!define APP_URL "https://github.com/Domenico-Labaki/Dooms"
+!define APP_URL "https://github.com/Domenico-Labaki/axis"
 !define APP_DESC "A lightweight, minimalist desktop web browser."
 !ifndef PROGID
   !define PROGID "AxisHTML"

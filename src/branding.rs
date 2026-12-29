@@ -83,10 +83,10 @@ pub fn channel_name() -> &'static str {
 pub const REPO_OWNER: &str = "Domenico-Labaki";
 
 /// GitHub repository name (used by the lightweight update checker and links).
-pub const REPO_NAME: &str = "Dooms";
+pub const REPO_NAME: &str = "axis";
 
 /// Source repository URL.
-pub const REPOSITORY_URL: &str = "https://github.com/Domenico-Labaki/Dooms";
+pub const REPOSITORY_URL: &str = "https://github.com/Domenico-Labaki/axis";
 
 /// GitHub Releases API endpoint for checking the latest version.
 pub fn releases_api_url() -> String {
