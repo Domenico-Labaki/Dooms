@@ -149,7 +149,7 @@
     form.append(line);
     var isolation = node("input");
     isolation.type = "checkbox";
-    if (create) {
+    if (create && state.supportsIsolation) {
       var choice = node("label", "ax-row");
       choice.append(isolation, node("span", "", "Isolated profile · separate window"));
       form.append(choice);
@@ -232,6 +232,8 @@
     renderIcon(icon, item, false);
     b.appendChild(icon);
     if (!compact) {
+      b.dataset.url = item.url;
+      b.dataset.destination = item.folderId || 0;
       b.append(node("span", "ax-grow", title));
       b.addEventListener("contextmenu", function (e) {
         e.preventDefault();
@@ -272,6 +274,7 @@
         seen.add(f.id);
         var open = space.expanded.indexOf(f.id) >= 0, icon = space.icons[f.id] || "folder";
         var row = node("div", "ax-row ax-folder");
+        row.dataset.destination = f.id;
         var customize = button(MB.t("axis.icon"), icon, function () {
           selected = selected === f.id ? null : f.id;
           bookmarks();
@@ -295,6 +298,7 @@
         });
         if (open) {
           var sub = node("div", "ax-sub");
+          sub.dataset.destination = f.id;
           branch(sub, f.id, depth + 1);
           parent.appendChild(sub);
         }

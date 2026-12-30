@@ -99,13 +99,13 @@ fn the_packages_speak_each_language() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging");
     // On Windows Git may write its own line ends.
     let read = |file: &str| fs::read_to_string(folder.join(file)).unwrap().replace('\r', "");
-    let (entry, start, app) = (read("linux/gunwale.desktop"), read("linux/AppRun"), read("macos/build_app.sh"));
+    let (entry, start, app) = (read("linux/axis.desktop"), read("linux/AppRun"), read("macos/build_app.sh"));
     for (code, _) in i18n::available_languages() {
         assert!(app.contains(&format!("\nusage_texts {code} \"")), "{code}: build_app.sh");
         if code != i18n::DEFAULT_LANGUAGE {
             let short = code.split('-').next().unwrap_or(code);
             assert!(start.contains(&format!("\n  {short}*)\n")), "{code}: AppRun");
-            assert!(entry.contains(&format!("\nComment[{}]=", code.replace('-', "_"))), "{code}: gunwale.desktop");
+            assert!(entry.contains(&format!("\nComment[{}]=", code.replace('-', "_"))), "{code}: axis.desktop");
         }
     }
     // Each language of the start script has every text.

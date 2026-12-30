@@ -4,15 +4,19 @@
 
 A lightweight desktop browser for **Linux, Windows and macOS**, in development. Switch between classes, projects and personal browsing without sorting tabs and bookmarks twice. Axis builds on [Gunwale](https://github.com/Hansolox80/gunwale) in Rust.
 
-**Development preview · 0.1.0-beta.1**
+**First public beta candidate · 0.1.0-beta.1**
 
-Windows x64 is the first test build. The packages are unsigned and the public beta is pending. Use a separate test profile for evaluation.
+Look for the packages below on [GitHub Releases](https://github.com/Domenico-Labaki/axis/releases) once the beta is published. Use a separate test profile and back up existing data before upgrading.
 
-| Platform target | Native engine | Current status |
+| Platform | Native engine | Packages |
 |---|---|---|
-| Linux | WebKitGTK | Axis packaging and platform testing pending |
-| Windows | Chromium via WebView2 | Portable ZIP and installer tested |
-| macOS | WebKit via WKWebView | Axis app bundle and platform testing pending |
+| Linux x86_64 and ARM64 | WebKitGTK 4.1 | AppImage and Debian package built on Ubuntu 24.04 |
+| Windows x64 | Chromium via WebView2 | Setup EXE and portable ZIP, unsigned |
+| macOS Intel and Apple Silicon | WKWebView | Universal DMG and ZIP, ad hoc signed |
+
+**Linux** · Install the matching package with `sudo apt install ./axis-v0.1.0-beta.1-linux-amd64.deb` (use `arm64` for ARM). For AppImage, make the file executable and run it with FUSE or the `--appimage-extract-and-run` option. The system needs GTK 3, libsoup 3 and WebKitGTK 4.1.
+
+**macOS** · Open the disk image or extract the archive and drag Axis to Applications. The beta lacks Apple notarization and macOS may block launch. The helper is in `Axis.app/Contents/MacOS/axis-agent`. On Linux and macOS use `axis-agent` and `codex` without the Windows suffix.
 
 Axis uses the system web engine to keep downloads small. Each platform needs its own checks for site compatibility, filtering, isolated profiles, assistant permissions and performance against Gunwale on the same OS. The first Windows measurements do not establish performance on Linux or macOS.
 
@@ -25,11 +29,13 @@ Axis uses the system web engine to keep downloads small. Each platform needs its
 3. Open **Space details** at the bottom to change the accent, icon or name. Expand bookmark folders in place. Use the folder icon control to choose another symbol.
 4. Press **Ctrl+L** for the command bar. Use `@ask` followed by a question to prepare an assistant draft. The browser works without an agent.
 
-Shared Spaces use the same sign-ins, history and site storage. For separate site data, choose isolation when creating a Space. It opens in a separate window with its own Axis and WebView2 data directories. Downloaded files remain wherever you save them. Isolation is a profile boundary within your Windows account. It still needs full multi-profile testing.
+Shared Spaces use the same sign-ins, history and site storage. On Windows, for separate site data, choose isolation when creating a Space. It opens in a separate window with its own Axis and WebView2 data directories. Downloaded files remain wherever you save them. Isolation is a profile boundary within your Windows account. It still needs full multi-profile testing.
 
 [See the same build with the assistant closed](assets/axis-new-tab.png)
 
-## Run the Windows preview
+Drag a tab into Bookmarks to save it. Drag a bookmark into a folder or back to the root to reorganize it. Media controls load on demand. Playback detection, embedded video and picture-in-picture support vary by engine and site.
+
+## Run on Windows
 
 Install the Rust MSVC toolchain, Windows C++ build tools, Windows SDK and Microsoft Edge WebView2 Runtime. In a Windows PowerShell terminal at the repository root, build both executables and launch with a new test profile.
 
@@ -43,7 +49,7 @@ For the portable package, extract the entire ZIP together and launch `axis.exe`.
 
 ## Assistant and external tools
 
-**No account is required to browse.** Open the assistant from the command bubble in the toolbar. Dock it, float it or close it. Drafts and recent conversations are held in memory per Space. Switching Spaces cancels the active request. Use **Clear** to discard local conversation context. Stopping a task cannot recall text already delivered.
+**No account is required to browse.** Open the assistant from the mascot in the toolbar. Dock it, float it or close it. Drafts and recent conversations are held in memory per Space. Switching Spaces cancels the active request. Use **Clear** to discard local conversation context. Stopping a task cannot recall text already delivered.
 
 - **Public research** reads text from a direct HTTPS URL without profile cookies, redirects, scripts or sign-in. The reader limits documents to 1 MiB and excerpts to 6,000 characters. It excludes links with query strings. Use **Open in my profile** only if you want to visit the site with your regular browsing identity.
 - **Page context** lets you select up to two sources, including a public research result. Review the exact text before clicking **Allow once**. Form controls are excluded from tab capture, but visible text may still contain personal information. Web content is untrusted.
@@ -92,7 +98,7 @@ cargo test --locked --test engine
 
 See the [Windows measurements and release gates](benchmarks/AXIS.md) and [candidate notes](packaging/release-notes.md). Automatic checks point at [Axis releases](https://github.com/Domenico-Labaki/axis/releases). In-app installation stays disabled while authenticated update verification and rollback are unqualified.
 
-The [Windows candidate workflow](https://github.com/Domenico-Labaki/axis/actions/workflows/release.yml) produces an attested ZIP, installer and SHA256SUMS.txt. To verify all three without launching the browser, follow the [verification instructions](benchmarks/AXIS.md#verify-the-github-packages). Local builds have different hashes. Windows may warn about unknown publishers on unsigned builds.
+The [desktop candidate workflow](https://github.com/Domenico-Labaki/axis/actions/workflows/release.yml) builds eight packages and SHA256SUMS.txt. Follow the [verification instructions](benchmarks/AXIS.md#verify-the-github-packages) for Windows, or add `-All` with all eight packages present. Local builds have different hashes. Windows may warn about unknown publishers on unsigned builds.
 
 ## Credits
 

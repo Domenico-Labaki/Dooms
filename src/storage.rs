@@ -2051,6 +2051,7 @@ pub enum Job {
     AddBookmark {
         url: String,
         title: String,
+        folder_id: Option<i64>,
     },
     /// A new name, and a new address unless it is the same.
     RenameBookmark {
@@ -2365,8 +2366,8 @@ fn handle(
             };
             sink(StorageEvent { tag, answer });
         }
-        Job::AddBookmark { url, title } => {
-            store.add_bookmark(&url, &title, now)?;
+        Job::AddBookmark { url, title, folder_id } => {
+            store.add_bookmark_in_folder(&url, &title, now, folder_id)?;
             sink(StorageEvent { tag: 0, answer: Answer::BookmarksChanged });
         }
         Job::RenameBookmark { url, title, address } => {
@@ -2818,6 +2819,24 @@ mod tests {
         s.space.store(1, Ordering::Relaxed);
         assert_eq!(s.list_bookmark_folders().len(), 1);
         assert_eq!(s.bookmarks("").unwrap()[0].title, "Study");
+    }
+
+    #[test]
+    fn sidebar_bookmark_moves_preserve_the_saved_page() {
+        let db = store();
+        let url = "https://example.org/course";
+        let parent = db.create_bookmark_folder("Study", None, false).unwrap();
+        let child = db.create_bookmark_folder("Labs", Some(parent.id), false).unwrap();
+        assert!(db.add_bookmark_in_folder(url, "Custom title", 10, Some(child.id)).unwrap());
+        assert!(!db.add_bookmark(url, "Page title", 20).unwrap());
+        for destination in [Some(child.id), Some(parent.id), None, Some(child.id)] {
+            assert!(db.move_bookmark_url_to_folder(url, destination));
+            let rows = db.bookmarks("").unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].folder_id, destination);
+            assert_eq!(rows[0].title, "Custom title");
+            assert_eq!(rows[0].added_at, 10);
+        }
     }
 
     #[test]

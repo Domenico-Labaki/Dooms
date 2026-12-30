@@ -62,6 +62,7 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 install -m 0755 "${BINARY}" "${MACOS_DIR}/axis"
+install -m 0755 "$(dirname -- "${BINARY}")/axis-agent" "${MACOS_DIR}/axis-agent"
 install -m 0644 "${REPO_ROOT}/LICENSE" "${RESOURCES_DIR}/LICENSE"
 install -m 0644 "${REPO_ROOT}/THIRD-PARTY-NOTICES.md" "${RESOURCES_DIR}/THIRD-PARTY-NOTICES.md"
 
@@ -105,7 +106,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundleIconFile</key>
   <string>${ICON_ENTRY}</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.Domenico-Labaki.axis</string>
+  <string>io.github.DomenicoLabaki.Axis</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
@@ -147,7 +148,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
       <key>CFBundleURLName</key>
-      <string>io.github.Domenico-Labaki.axis</string>
+      <string>io.github.DomenicoLabaki.Axis</string>
       <key>CFBundleURLSchemes</key>
       <array>
         <string>axis</string>
@@ -196,6 +197,7 @@ usage_texts ru "Сайты, которым вы разрешите, смогут
 
 # Ad-hoc sign on macOS so Apple Silicon binaries launch cleanly
 if command -v codesign >/dev/null 2>&1; then
+  codesign --force --sign - "${MACOS_DIR}/axis-agent"
   codesign --force --deep --sign - "${APP_BUNDLE}"
 fi
 

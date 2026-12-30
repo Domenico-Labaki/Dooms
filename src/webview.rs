@@ -205,6 +205,8 @@ pub type Owner = Rc<Cell<TabId>>;
 const NO_TAB: TabId = TabId::MAX;
 
 struct TabView {
+    #[cfg(target_os = "windows")]
+    media_frames: Option<std::rc::Rc<platform::MediaFrames>>,
     id: ViewId,
     /// The tab that the page belongs to, for everything that it tells.
     owner: Owner,
@@ -1058,6 +1060,8 @@ impl Views {
         self.tabs.insert(
             owner.get(),
             TabView {
+                #[cfg(target_os = "windows")]
+                media_frames: (kind == ViewKind::Web).then(|| platform::MediaFrames::watch(&view)),
                 id: view_id,
                 owner,
                 _address: address,
@@ -1484,6 +1488,14 @@ impl Views {
         }
     }
 
+    /// Resume a paused background player for an explicit interaction without raising its view.
+    pub fn resume_media(&self, id: TabId) {
+        if let Some(t) = self.tabs.get(&id) && !t.shown.get() {
+            platform::set_background(&t.view, false, false);
+            platform::set_background(&t.view, true, false);
+        }
+    }
+
     /// Run a script in a tab and deliver its (JSON) result as
     /// `UserEvent::Script`. Returns false if the tab has no view.
     pub fn eval_tab_with_result(&self, id: TabId, js: &str, kind: ScriptKind) -> bool {
@@ -1491,6 +1503,12 @@ impl Views {
         t.gestures.script.set(Some(Instant::now()));
         let proxy = self.proxy.clone();
         let window_id = self.window_id;
+        #[cfg(target_os = "windows")]
+        if let ScriptKind::Media(status) = kind && let Some(frames) = &t.media_frames {
+            return frames.evaluate(&t.view, js, status, move |result| {
+                let _ = proxy.send_event(UserEvent::Script { window: window_id, tab: id, kind, result });
+            });
+        }
         let result = t.view.evaluate_script_with_callback(js, move |result| {
             let _ = proxy.send_event(UserEvent::Script { window: window_id, tab: id, kind, result });
         });

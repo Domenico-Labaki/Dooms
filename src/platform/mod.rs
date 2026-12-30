@@ -110,6 +110,10 @@ mod windows_downloads;
 #[cfg(target_os = "windows")]
 mod windows_edge;
 #[cfg(target_os = "windows")]
+mod windows_media;
+#[cfg(target_os = "windows")]
+pub use windows_media::MediaFrames;
+#[cfg(target_os = "windows")]
 pub use windows::*;
 #[cfg(target_os = "windows")]
 pub use windows_downloads::{

@@ -1,5 +1,7 @@
 # Windows qualification for Axis
 
+The measurements below describe earlier Windows candidates. Each revision needs a new comparison. See the candidate draft for current results. Linux and macOS require independent measurements.
+
 **Release status · Hold**
 
 The Windows x64 build is a development preview. The comparison target is the unchanged [Gunwale e25ee31](https://github.com/Hansolox80/gunwale/tree/e25ee31e71c52272b4258ef56094dad0b4795fa1). The browser sources used for the local build are recorded in [fd6b540](https://github.com/Domenico-Labaki/axis/commit/fd6b540). Candidate and reference executables are identified by their SHA-256 hashes in the raw measurements. A change to the binary requires a new comparison.

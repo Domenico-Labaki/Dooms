@@ -189,6 +189,8 @@ pub struct Tab {
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    /// Transient player eligibility survives pause, but never navigation or sleep.
+    pub media_available: bool,
     /// The page is playing sound right now (reported by the engine).
     pub playing_audio: bool,
     /// The user muted this tab.
@@ -483,6 +485,7 @@ impl TabManager {
             can_go_back: false,
             can_go_forward: false,
             playing_audio: false,
+            media_available: false,
             muted: false,
             scroll: None,
             left_at: None,
@@ -713,6 +716,7 @@ impl TabManager {
                 tab.state = TabState::Sleeping;
                 tab.loading = false;
                 tab.playing_audio = false;
+                tab.media_available = false;
                 tab.typed = false;
                 tab.stays_awake_until = None;
                 true

@@ -955,6 +955,19 @@
     lastLoading = { id: state.activeId, loading: loading };
   }
 
+  // Fetch the local player only when the first media source appears.
+  let loadingPlayer = false;
+  function renderPlayer() {
+    if (window.axisPlayer) return window.axisPlayer.render(state);
+    if (loadingPlayer || !state.media?.length) return;
+    loadingPlayer = true;
+    const script = document.createElement("script");
+    script.src = "/player.js";
+    script.onload = function () { window.axisPlayer?.render(state); };
+    script.onerror = function () { loadingPlayer = false; script.remove(); };
+    document.head.appendChild(script);
+  }
+
   function update(next) {
     state = next;
     MB.applyAppearance(state.appearance);
@@ -1010,6 +1023,7 @@
     renderToolbar();
     renderBookmarksBar();
     if (window.axisSpaces) window.axisSpaces.render(state, renderIcon);
+    renderPlayer();
     renderProgress();
     // Last, so the strip already has its final width.
     if (state.activeId !== lastActiveId) {
@@ -1159,6 +1173,70 @@
 
   var drag = null;
   var dropLineEl = null;
+
+  // Use the tab strip's mouse gesture for both sources. Native HTML drags
+  // can be intercepted by the host WebView before the sidebar sees a drop.
+  var savedTree = $("axis-saved");
+  var markedRow = null, scrollFrame = 0;
+  if (savedTree) {
+    savedTree.addEventListener("dragstart", function (e) { e.preventDefault(); });
+    savedTree.addEventListener("mousedown", function (e) {
+      var link = e.target.closest(".ax-link");
+      if (!link || e.button !== 0) return;
+      drag = { bookmark: link.dataset.url, space: state.spaceId, el: link,
+        vertical: true, startX: e.clientX, startY: e.clientY, moved: false };
+    });
+  }
+
+  function bookmarkTarget(d, x, y) {
+    if (!savedTree || !d.vertical || !state || d.space !== state.spaceId || !state.spaces?.length) return null;
+    var hit = document.elementFromPoint(x, y);
+    if (!hit || !savedTree.contains(hit) || hit.closest(".ax-icons")) return null;
+    var row = hit.closest(".ax-folder, .ax-link, .ax-sub, .ax-label") || savedTree.querySelector(".ax-label");
+    var folder = Number(row.dataset.destination) || null;
+    return { row: row, folder: folder };
+  }
+
+  function markBookmarkTarget(target) {
+    var row = target && target.row;
+    if (row === markedRow) return;
+    if (markedRow) markedRow.classList.remove("ax-drop");
+    markedRow = row;
+    if (row) row.classList.add("ax-drop");
+  }
+
+  function previewBookmark(d, x, y) {
+    var target = bookmarkTarget(d, x, y);
+    markBookmarkTarget(target);
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+    if (!d.vertical || !state?.spaces?.length) return target;
+    var scroller = $("sidebar-scroll"), r = scroller.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) return target;
+    var step = y < r.top + 24 ? -7 : y > r.bottom - 24 ? 7 : 0;
+    if (step) scrollFrame = requestAnimationFrame(function () {
+      scrollFrame = 0;
+      if (drag !== d) return;
+      var before = scroller.scrollTop;
+      scroller.scrollTop += step;
+      if (before !== scroller.scrollTop) previewBookmark(d, x, y);
+    });
+    return target;
+  }
+
+  function endDrag() {
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+    markBookmarkTarget(null);
+    clearDragIndicators();
+    els.splitDropCue.hidden = true;
+    if (drag) {
+      drag.el.classList.remove("dragging");
+      drag.el.style.transform = "";
+      els.tabs.classList.remove("reordering");
+      drag = null;
+    }
+  }
 
   function ensureDropLine() {
     if (!dropLineEl) {
@@ -1358,6 +1436,7 @@
     var el = tabEls.get(id);
     var vertical = !!(state && state.appearance && isSidebarLayout(state.appearance.layout));
     drag = {
+      space: state?.spaceId,
       id: id,
       el: el,
       vertical: vertical,
@@ -1424,11 +1503,20 @@
     }
     if (!drag) return;
     var dist = drag.vertical ? (e.clientY - drag.startY) : (e.clientX - drag.startX);
-    if (!drag.moved && Math.abs(dist) < 6) return;
+    if (!drag.moved && Math.abs(dist) < 6 && !(drag.bookmark && Math.abs(e.clientX - drag.startX) >= 6)) return;
     if (!drag.moved) {
       drag.moved = true;
       drag.el.classList.add("dragging");
-      els.tabs.classList.add("reordering");
+      if (!drag.bookmark) els.tabs.classList.add("reordering");
+    }
+    var destination = previewBookmark(drag, e.clientX, e.clientY);
+    if (drag.bookmark) return;
+    if (destination) {
+      clearDragIndicators();
+      drag.el.style.transform = "";
+      drag.splitEdge = null;
+      els.splitDropCue.hidden = true;
+      return;
     }
     drag.el.style.transform = drag.vertical ? "translateY(" + dist + "px)" : "translateX(" + dist + "px)";
     var canSplit = !!(state && state.appearance && state.appearance.allowDragSplit);
@@ -1472,10 +1560,23 @@
     }
     if (!drag) return;
     var d = drag;
-    drag = null;
-    els.splitDropCue.hidden = true;
+    var target = d.moved && bookmarkTarget(d, e.clientX, e.clientY);
+    endDrag();
+    if (d.bookmark || target || d.space !== state?.spaceId) {
+      if (d.bookmark && d.moved) {
+        // A drag ending on the source button must not also open its page.
+        var suppress = function (event) { event.stopImmediatePropagation(); event.preventDefault(); };
+        d.el.addEventListener("click", suppress, true);
+        setTimeout(function () { d.el.removeEventListener("click", suppress, true); }, 0);
+      }
+      if (target) {
+        var edit = d.bookmark ? { action: "moveBookmark", url: d.bookmark, folder: target.folder }
+          : { action: "dropTab", tab: d.id, folder: target.folder };
+        MB.send({ cmd: "space", from: d.space, edit: edit });
+      }
+      return;
+    }
     if (!d.moved) {
-      clearDragIndicators();
       if (d.prevActiveId === d.id && e.detail === 1) {
         againTimer = setTimeout(function () {
           if (state && state.activeId === d.id) MB.send({ cmd: "activateTab", id: d.id, again: true });
@@ -1485,9 +1586,6 @@
     }
     var drop = d.splitEdge ? null : updateDragDropTarget(d, e.clientX, e.clientY);
     clearDragIndicators();
-    d.el.classList.remove("dragging");
-    els.tabs.classList.remove("reordering");
-    d.el.style.transform = "";
     if (d.splitEdge) {
       var partnerId = splitPartner(d);
       var first = partnerId === d.prevActiveId;
@@ -1519,14 +1617,7 @@
   window.addEventListener("blur", function () {
     winDrag = null;
     cancelTabHover(true);
-    clearDragIndicators();
-    els.splitDropCue.hidden = true;
-    if (drag) {
-      drag.el.classList.remove("dragging");
-      drag.el.style.transform = "";
-      els.tabs.classList.remove("reordering");
-      drag = null;
-    }
+    endDrag();
   });
 
   els.tabs.addEventListener("click", function (e) {
@@ -1973,6 +2064,7 @@
   // the other shortcuts before any page (src/keys.rs).
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (drag) { endDrag(); e.preventDefault(); return; }
     if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     var drawer = $("ntp-drawer");
     if (!drawer || drawer.hidden) MB.send({ cmd: "shortcut", action: "escape" });

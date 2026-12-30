@@ -50,6 +50,10 @@ impl Live {
         self.parked.values_mut().map(|(tabs, _)| tabs).find(|tabs| tabs.get(id).is_some())
     }
 
+    pub(super) fn parked_sources(&self) -> impl Iterator<Item = (u32, &TabManager)> {
+        self.parked.iter().map(|(&id, (tabs, _))| (id, tabs))
+    }
+
     pub fn parked_tabs(&self) -> impl Iterator<Item = &TabManager> {
         self.parked.values().map(|(tabs, _)| tabs)
     }
@@ -93,8 +97,27 @@ impl Browser {
         if matches!(edit, Edit::Create { .. }) && self.queries.values().any(|q| matches!(q, QueryTarget::SpaceTransfer(..))) {
             return;
         }
+        if !cfg!(windows) && matches!(edit, Edit::Create { isolated: true, .. }) { return; }
         if !self.is_normal() || self.live.id != from {
             return;
+        }
+        if let Edit::Media { tab, command } = edit {
+            self.control_media(tab, command);
+            return;
+        }
+        // Resolve the tab in the current Space. A bookmark drag can only move an existing entry.
+        match &edit {
+            Edit::DropTab { tab, folder } => {
+                let Some(page) = self.tabs.get(*tab).filter(|t| super::is_web(&t.url)) else { return };
+                let (url, title) = (page.url.clone(), page.title.clone());
+                self.drop_bookmark(&url, Some(&title), *folder);
+                return;
+            }
+            Edit::MoveBookmark { url, folder } => {
+                self.drop_bookmark(url, None, *folder);
+                return;
+            }
+            _ => {}
         }
         if let Edit::Delete { destination, tabs, bookmarks, folders } = edit {
             if let Err(message) = self.delete_space(from, destination, tabs, bookmarks, folders) {
@@ -155,7 +178,7 @@ impl Browser {
         Ok(())
     }
 
-    fn change_space(&mut self, to: u32, move_tabs: bool) {
+    pub(super) fn change_space(&mut self, to: u32, move_tabs: bool) {
         self.stop_assistant();
         self.leave_page_full_screen(None);
         self.hide_overlay();
@@ -287,6 +310,11 @@ impl Browser {
             tabs.set_url(id, &display);
         }
         tabs.set_loading(id, !finished);
+        if !finished && let Some(t) = tabs.get_mut(id) {
+            t.media_available = false;
+            t.playing_audio = false;
+            self.chrome_dirty = true;
+        }
         if finished && tabs.get(id).is_some_and(|t| !t.playing_audio) {
             self.views.set_tab_visible(id, false, true);
         }

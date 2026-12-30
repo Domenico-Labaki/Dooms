@@ -1717,11 +1717,18 @@ mod tests {
     /// B71-2: "Reset…" and "Clear data…" of a private window reached for the normal profile.
     #[test]
     fn only_chrome_can_change_spaces() {
-        let change = r#"{"cmd":"space","from":1,"edit":{"action":"switch","to":2,"scroll":0}}"#;
-        let edit = authorize(Capability::Chrome, change, None).unwrap();
-        assert!(!edit.allowed_in_private());
-        for cap in [Capability::Overlay, Capability::Settings, Capability::Bookmarks] {
-            assert!(authorize(cap, change, None).is_err());
+        for change in [
+            r#"{"cmd":"space","from":1,"edit":{"action":"switch","to":2,"scroll":0}}"#,
+            r#"{"cmd":"space","from":1,"edit":{"action":"dropTab","tab":3,"folder":8}}"#,
+            r#"{"cmd":"space","from":1,"edit":{"action":"media","tab":3,"command":"picture"}}"#,
+            r#"{"cmd":"space","from":1,"edit":{"action":"media","tab":3,"command":{"seek":12.5}}}"#,
+            r#"{"cmd":"space","from":1,"edit":{"action":"moveBookmark","url":"https://example.org/","folder":null}}"#,
+        ] {
+            let edit = authorize(Capability::Chrome, change, None).unwrap();
+            assert!(!edit.allowed_in_private());
+            for cap in [Capability::Overlay, Capability::Settings, Capability::Bookmarks] {
+                assert!(authorize(cap, change, None).is_err());
+            }
         }
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a reproducible Linux AppImage for Gunwale.
+# Build a reproducible Linux AppImage for Axis.
 #
 # Usage:
 #   packaging/linux/build_appimage.sh [--binary PATH] [--version VER] [--arch ARCH] [--out-dir DIR]
@@ -9,7 +9,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 
-BINARY="${REPO_ROOT}/target/release/gunwale"
+BINARY="${REPO_ROOT}/target/release/axis"
 VERSION=""
 ARCH="$(uname -m)"
 OUT_DIR="${REPO_ROOT}/dist"
@@ -49,13 +49,14 @@ mkdir -p "${OUT_DIR}"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
-APPDIR="${WORK_DIR}/Gunwale.AppDir"
+APPDIR="${WORK_DIR}/Axis.AppDir"
 install_hicolor_icons() {
   local icon_root="$1"
-  local src_256="${REPO_ROOT}/assets/icons/gunwale-256.png"
-  local src_128="${REPO_ROOT}/assets/icons/gunwale-128.png"
-  local src_48="${REPO_ROOT}/assets/icons/gunwale-48.png"
-  local src_32="${REPO_ROOT}/assets/icons/logo-32.png"
+  local src_256="${REPO_ROOT}/assets/icons/axis-256.png"
+  local src_128="${REPO_ROOT}/assets/icons/axis-128.png"
+  local src_48="${REPO_ROOT}/assets/icons/axis-48.png"
+  local src_32="${WORK_DIR}/axis-32.png"
+  python3 -c 'from PIL import Image; import sys; Image.open(sys.argv[1]).resize((32,32), Image.Resampling.LANCZOS).save(sys.argv[2])' "${src_256}" "${src_32}"
 
   install -d -m 0755 \
     "${icon_root}/32x32/apps" \
@@ -63,14 +64,14 @@ install_hicolor_icons() {
     "${icon_root}/128x128/apps" \
     "${icon_root}/256x256/apps"
 
-  install -m 0644 "${src_32}" "${icon_root}/32x32/apps/gunwale.png"
-  install -m 0644 "${src_48}" "${icon_root}/48x48/apps/gunwale.png"
-  install -m 0644 "${src_128}" "${icon_root}/128x128/apps/gunwale.png"
-  install -m 0644 "${src_256}" "${icon_root}/256x256/apps/gunwale.png"
+  install -m 0644 "${src_32}" "${icon_root}/32x32/apps/axis.png"
+  install -m 0644 "${src_48}" "${icon_root}/48x48/apps/axis.png"
+  install -m 0644 "${src_128}" "${icon_root}/128x128/apps/axis.png"
+  install -m 0644 "${src_256}" "${icon_root}/256x256/apps/axis.png"
 
   local dest_dir dest
   dest_dir="${icon_root}/16x16/apps"
-  dest="${dest_dir}/gunwale.png"
+  dest="${dest_dir}/axis.png"
   if command -v python3 >/dev/null 2>&1 && python3 -c "import PIL" >/dev/null 2>&1; then
     install -d -m 0755 "${dest_dir}"
     if python3 - "${src_256}" "${dest}" 16 <<'PYEOF'
@@ -109,18 +110,19 @@ PYEOF
 install -d -m 0755 \
   "${APPDIR}/usr/bin" \
   "${APPDIR}/usr/share/applications" \
-  "${APPDIR}/usr/share/licenses/gunwale"
+  "${APPDIR}/usr/share/licenses/axis"
 
-install -m 0755 "${BINARY}" "${APPDIR}/usr/bin/gunwale"
-install -m 0644 "${SCRIPT_DIR}/gunwale.desktop" "${APPDIR}/usr/share/applications/gunwale.desktop"
+install -m 0755 "${BINARY}" "${APPDIR}/usr/bin/axis"
+install -m 0755 "$(dirname -- "${BINARY}")/axis-agent" "${APPDIR}/usr/bin/axis-agent"
+install -m 0644 "${SCRIPT_DIR}/axis.desktop" "${APPDIR}/usr/share/applications/axis.desktop"
 install_hicolor_icons "${APPDIR}/usr/share/icons/hicolor"
-install -m 0644 "${REPO_ROOT}/LICENSE" "${APPDIR}/usr/share/licenses/gunwale/LICENSE"
-install -m 0644 "${REPO_ROOT}/THIRD-PARTY-NOTICES.md" "${APPDIR}/usr/share/licenses/gunwale/THIRD-PARTY-NOTICES.md"
+install -m 0644 "${REPO_ROOT}/LICENSE" "${APPDIR}/usr/share/licenses/axis/LICENSE"
+install -m 0644 "${REPO_ROOT}/THIRD-PARTY-NOTICES.md" "${APPDIR}/usr/share/licenses/axis/THIRD-PARTY-NOTICES.md"
 
 # Required top-level AppDir entry points
-install -m 0644 "${SCRIPT_DIR}/gunwale.desktop" "${APPDIR}/gunwale.desktop"
-install -m 0644 "${REPO_ROOT}/assets/icons/gunwale-256.png" "${APPDIR}/gunwale.png"
-ln -sf "gunwale.png" "${APPDIR}/.DirIcon"
+install -m 0644 "${SCRIPT_DIR}/axis.desktop" "${APPDIR}/axis.desktop"
+install -m 0644 "${REPO_ROOT}/assets/icons/axis-256.png" "${APPDIR}/axis.png"
+ln -sf "axis.png" "${APPDIR}/.DirIcon"
 
 install -m 0755 "${SCRIPT_DIR}/AppRun" "${APPDIR}/AppRun"
 
@@ -169,7 +171,7 @@ RUNTIME="${WORK_DIR}/runtime-${ARCH}"
 download "https://github.com/AppImage/type2-runtime/releases/download/${RUNTIME_VERSION}/runtime-${ARCH}" \
   "${RUNTIME_SHA256}" "${RUNTIME}"
 
-OUT_FILE="${OUT_DIR}/Gunwale-v${VERSION}-linux-${ARCH}.AppImage"
+OUT_FILE="${OUT_DIR}/Axis-v${VERSION}-linux-${ARCH}.AppImage"
 
 # APPIMAGE_EXTRACT_AND_RUN=1 avoids requiring FUSE2 inside CI containers/runners
 ARCH="${ARCH}" APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGETOOL}" --no-appstream --runtime-file "${RUNTIME}" "${APPDIR}" "${OUT_FILE}"

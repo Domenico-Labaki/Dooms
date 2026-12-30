@@ -135,10 +135,28 @@ pub fn sanitize(spaces: &mut Vec<Space>) {
     spaces.truncate(MAX_SPACES);
 }
 
+/// Commands for a media source in this window. No arbitrary script or URL.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaCommand {
+    Status,
+    Toggle,
+    Mute,
+    Focus,
+    Dismiss,
+    Seek(f64),
+    Volume(f64),
+    Rate(f64),
+    Picture,
+}
+
 /// Only the trusted chrome can choose a Space. An edit identifies the Space it was drawn for.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Media { tab: crate::tabs::TabId, command: MediaCommand },
+    DropTab { tab: crate::tabs::TabId, folder: Option<i64> },
+    MoveBookmark { url: String, folder: Option<i64> },
     Delete {
         destination: Option<u32>,
         tabs: usize,

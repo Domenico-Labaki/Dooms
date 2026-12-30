@@ -8,7 +8,7 @@ name: CI (macOS)
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "axis/beta", "feat/**"]
   pull_request:
   workflow_dispatch:
 
@@ -65,7 +65,7 @@ jobs:
         timeout-minutes: 6
         shell: bash
         run: |
-          cargo build --bin axis
+          cargo build --locked --bins
           bash packaging/macos/build_app.sh \
             --binary target/debug/axis \
             --arch "$(uname -m)" \

@@ -7,8 +7,7 @@ on:
     - cron: "17 6 * * 1"
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ["**/Cargo.lock", ".github/workflows/audit.yml"]
+    branches: [main, "axis/beta"]
   pull_request:
     paths: ["**/Cargo.lock", ".github/workflows/audit.yml"]
 

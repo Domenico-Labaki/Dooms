@@ -914,17 +914,34 @@ impl Browser {
     // Bookmarks (star)
     // ------------------------------------------------------------------
 
+    pub(super) fn drop_bookmark(&mut self, url: &str, page_title: Option<&str>, folder: Option<i64>) {
+        if folder.is_some_and(|id| !self.bookmark_folders.iter().any(|f| f.id == id)) {
+            return;
+        }
+        if let Some(saved) = self.bookmarks.iter().find(|b| b.url == url) {
+            if saved.folder_id != folder {
+                self.move_bookmark_to_folder(url, folder);
+            }
+        } else if let Some(title) = page_title {
+            self.add_bookmark_in_folder(url, if title.trim().is_empty() { url } else { title }, folder);
+        }
+    }
+
     pub(super) fn add_bookmark(&mut self, url: &str, title: &str) {
+        self.add_bookmark_in_folder(url, title, None);
+    }
+
+    fn add_bookmark_in_folder(&mut self, url: &str, title: &str, folder_id: Option<i64>) {
         if self.is_private() {
             return;
         }
         self.warm_icons(std::iter::once(url));
-        self.storage.send(Job::AddBookmark { url: url.to_string(), title: title.to_string() });
+        self.storage.send(Job::AddBookmark { url: url.to_string(), title: title.to_string(), folder_id });
         if self.bookmark_urls.insert(url.to_string()) {
             let favicon = crate::favicons::origin_of(url).and_then(|o| self.favicon_keys.get(&o).cloned());
             self.bookmarks.insert(
                 0,
-                Bookmark { url: url.to_string(), title: title.to_string(), added_at: unix_now(), favicon, folder_id: None },
+                Bookmark { url: url.to_string(), title: title.to_string(), added_at: unix_now(), favicon, folder_id },
             );
         }
         self.chrome_dirty = true;

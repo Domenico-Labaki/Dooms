@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "axis/beta", "feat/**"]
   pull_request:
 
 concurrency:
@@ -47,6 +47,12 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Verify media selection and browser scripts
+        shell: bash
+        run: |
+          node --test tests/media.test.cjs
+          for script in ui/chrome/*.js; do node --check "$script"; done
 
       - name: Cargo check (all targets)
         run: cargo check --all-targets

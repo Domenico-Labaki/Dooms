@@ -20,6 +20,7 @@
 
 mod lists;
 mod live;
+mod media;
 mod assistant;
 mod overlay;
 mod pages;
@@ -144,6 +145,7 @@ const WARM_TABS: usize = 2;
 pub enum ScriptKind {
     Favicon,
     Capture(u64),
+    Media(bool),
     Picked,
     SleepProbe,
     /// How far down the page is, for a click on its tab.
@@ -659,6 +661,7 @@ pub struct Browser {
     maximized: bool,
     chrome_ready: bool,
     chrome_dirty: bool,
+    media_started: bool,
     downloads_dirty: bool,
     session_dirty: bool,
     titles: titles::TitleSaver,
@@ -1175,6 +1178,7 @@ impl Browser {
             maximized,
             chrome_ready: false,
             chrome_dirty: true,
+            media_started: false,
             downloads_dirty: false,
             session_dirty: false,
             titles: titles::TitleSaver::default(),
@@ -3195,6 +3199,7 @@ impl Browser {
         if !finished {
             if let Some(t) = self.tabs.get_mut(tab) {
                 t.playing_audio = false;
+                t.media_available = false;
                 t.typed = false;
                 t.stays_awake_until = None;
             }
@@ -3288,9 +3293,14 @@ impl Browser {
     }
 
     fn on_tab_signal(&mut self, id: TabId, signal: TabSignal) {
+        if matches!(signal, TabSignal::PlayingAudio(true)) {
+            self.media_started = true;
+        }
         if let Some(tabs) = self.live.background(id) {
             if let TabSignal::PlayingAudio(playing) = signal && let Some(t) = tabs.get_mut(id) {
                 t.playing_audio = playing;
+                t.media_available |= playing;
+                self.chrome_dirty = true;
                 self.views.set_tab_visible(id, false, !playing && !t.loading);
             }
             return;
@@ -3306,6 +3316,7 @@ impl Browser {
             TabSignal::PlayingAudio(playing) => {
                 if let Some(t) = self.tabs.get_mut(id) {
                     t.playing_audio = playing;
+                    t.media_available |= playing;
                 }
                 self.chrome_dirty = true;
                 if !playing && self.views.is_put_away(id) {
@@ -3574,6 +3585,7 @@ impl Browser {
     fn on_script(&mut self, tab: TabId, kind: ScriptKind, result: &str) {
         match kind {
             ScriptKind::Capture(task) => self.capture_reply(task, tab, result),
+            ScriptKind::Media(_) => self.media_reply(tab, result),
             ScriptKind::Picked => self.apply_pick(tab, result),
             ScriptKind::SleepProbe => {
                 let probe = page_scripts::parse_sleep_probe(result);
