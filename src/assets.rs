@@ -55,10 +55,24 @@ mod tests {
 
     #[test]
     fn packed_files_round_trip() {
+        let scripts = [
+            include_str!("../ui/shared/common.js"),
+            include_str!("../ui/shared/newtab.js"),
+            include_str!("../ui/chrome/ntp.js"),
+            include_str!("../ui/chrome/spaces.js"),
+            include_str!("../ui/chrome/app.js"),
+        ].join("\n;");
+        let styles = [
+            include_str!("../ui/shared/tokens.css"),
+            include_str!("../ui/shared/motion.css"),
+            include_str!("../ui/chrome/styles.css"),
+            include_str!("../ui/chrome/spaces.css"),
+        ].join("\n");
         for (packed, source) in [
             (packed!("ui/locales/pt-BR.json"), include_str!("../ui/locales/pt-BR.json")),
             (packed!("ui/pages/settings.html"), include_str!("../ui/pages/settings.html")),
-            (packed!("ui/chrome/app.js"), include_str!("../ui/chrome/app.js")),
+            (packed!("ui/chrome/app.js"), scripts.as_str()),
+            (packed!("ui/chrome/styles.css"), styles.as_str()),
             (packed!("ui/shared/tokens.css"), include_str!("../ui/shared/tokens.css")),
         ] {
             let expected = match source.trim_start().chars().next() {
