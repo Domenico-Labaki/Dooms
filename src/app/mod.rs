@@ -926,6 +926,9 @@ impl Browser {
             && !session.tabs.is_empty();
         let first_url = if let Some(app) = &app {
             app.url.clone()
+        } else if let Some(url) = launch_urls.last() {
+            // open_links activates the last requested URL, even with session restore.
+            url.clone()
         } else if show_welcome {
             InternalPage::Welcome.display_url()
         } else if restoring {
@@ -1049,6 +1052,10 @@ impl Browser {
         let switches = beside.map_or_else(|| config.engine_switches(), |b| b.engine_switches);
         // A restart for an update shows the window as it was.
         let maximized = session.restart && session.maximized;
+        // On WebView2 the first controller owns the environment for every tab.
+        // Create it first, but let a single starting web page begin navigation
+        // before the sidebar competes for the renderer. No waiting on the network.
+        let page_first = cfg!(windows) && beside.is_none() && launch_urls.len() <= 1 && is_web(&first_url);
         let mut views = Views::new(
             target,
             proxy.clone(),
@@ -1070,6 +1077,7 @@ impl Browser {
                 Rc::new(move || blocker.native_filter())
             },
             beside.map(|b| &b.views),
+            page_first,
         )?;
         let windows = beside.map(|b| Rc::clone(&b.windows)).unwrap_or_default();
         let number = windows.borrow_mut().add();
@@ -1216,6 +1224,9 @@ impl Browser {
         browser.watch_first_use();
         browser.show_wallpaper();
         browser.open_first_tabs(session, launch_urls);
+        if page_first {
+            browser.views.chrome().load_url(&InternalPage::Chrome.load_url())?;
+        }
         browser.start_updates();
         browser.start_lists();
         if !is_private {

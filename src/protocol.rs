@@ -266,7 +266,6 @@ const COMMON_JS: Packed = packed!("ui/shared/common.js");
 const NEW_TAB_JS: Packed = packed!("ui/shared/newtab.js");
 const CHROME_HTML: Packed = packed!("ui/chrome/index.html");
 const PLAYER_JS: Packed = packed!("ui/chrome/player.js");
-const CHROME_CSS: Packed = packed!("ui/chrome/styles.css");
 const CHROME_JS: Packed = packed!("ui/chrome/app.js");
 const PAGES_CSS: Packed = packed!("ui/pages/pages.css");
 const OVERLAY_HTML: Packed = packed!("ui/overlay/index.html");
@@ -442,8 +441,11 @@ fn asset(page: Option<InternalPage>, path: &str, lang: &str) -> Option<(Cow<'sta
     let found = match (page, path) {
         (InternalPage::Chrome, "/" | "/index.html") => Some((CHROME_HTML, HTML)),
         (InternalPage::Chrome, "/player.js") => Some((PLAYER_JS, JS)),
-        (InternalPage::Chrome, "/styles.css") => Some((CHROME_CSS, CSS)),
-        (InternalPage::Chrome, "/app.js") => Some((CHROME_JS, JS)),
+        (InternalPage::Chrome, "/app.js") => {
+            let mut script = i18n::script_for_page(lang, Some(page));
+            script.push_str(&CHROME_JS.text());
+            return Some((Cow::Owned(script), JS));
+        }
         (InternalPage::Overlay, "/" | "/index.html") => Some((OVERLAY_HTML, HTML)),
         (InternalPage::Overlay, "/overlay.css") => Some((OVERLAY_CSS, CSS)),
         (InternalPage::Overlay, "/overlay.js") => Some((OVERLAY_JS, JS)),
@@ -785,12 +787,16 @@ mod tests {
 
     #[test]
     fn chrome_bundles_startup_assets_and_loads_the_player_on_demand() {
-        for path in ["/shared/", "/ntp.js", "/spaces.js", "/spaces.css", "/player.js"] {
-            assert!(!CHROME_HTML.text().contains(path), "unexpected startup request for {path}");
+        let html = CHROME_HTML.text();
+        for path in ["/shared/", "/ntp.js", "/spaces.js", "/spaces.css", "/player.js", "/styles.css", "/i18n.js"] {
+            assert!(!html.contains(path), "unexpected startup request for {path}");
         }
         assert!(CHROME_JS.text().contains("window.axisSpaces"));
         assert!(CHROME_JS.text().contains("ntp-query"));
-        assert!(CHROME_CSS.text().contains("#axis-switch"));
+        assert!(html.contains("#axis-switch") && html.contains(r#"src="/app.js""#));
+        let (js, _) = asset(Some(InternalPage::Chrome), "/app.js", "fr").unwrap();
+        assert!(js.starts_with(&i18n::script_for_page("fr", Some(InternalPage::Chrome))));
+        assert!(js.ends_with(CHROME_JS.text().as_ref()));
     }
 
     #[test]

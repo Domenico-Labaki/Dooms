@@ -2,7 +2,18 @@
 
 The measurements below describe earlier Windows candidates. Each revision needs a new comparison. See the candidate draft for current results. Linux and macOS require independent measurements.
 
-**Release status · Hold**
+## Startup profiling
+
+Use the unchanged Gunwale reference and a fresh extraction of the candidate portable ZIP. Run on an otherwise idle Windows desktop. Keep the same filtering, hardware acceleration and profile settings. The optional `--phases` flag samples process creation times after paint and records navigation start and first contentful paint separately. The child timestamps describe process creation, not renderer readiness. Use a separate run without the flag for release qualification.
+
+```powershell
+python benchmarks/axis_desktop.py bench $gunwale $axis --cases simple,heavy --runs 12 --timing-only --phases
+python benchmarks/axis_desktop.py bench $gunwale $axis --cases simple,heavy --runs 20 --timing-only
+```
+
+On Windows a single web launch starts page navigation before loading the sidebar document. Both requests are issued during window creation, without waiting for a response from the website. The new tab screen and internal pages still load the browser interface immediately. Check a slow or offline site, restored tabs and the new tab screen when changing startup. Compare the median process launch to first paint and the median navigation to load separately for each page. The maximum overhead is 5% per metric.
+
+## Earlier development preview
 
 The Windows x64 build is a development preview. The comparison target is the unchanged [Gunwale e25ee31](https://github.com/Hansolox80/gunwale/tree/e25ee31e71c52272b4258ef56094dad0b4795fa1). The browser sources used for the local build are recorded in [fd6b540](https://github.com/Domenico-Labaki/axis/commit/fd6b540). Candidate and reference executables are identified by their SHA-256 hashes in the raw measurements. A change to the binary requires a new comparison.
 

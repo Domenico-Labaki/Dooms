@@ -245,6 +245,16 @@ mod asset_minify {
             _ => raw,
         };
         let minified = minifier(&draw_marks(manifest, raw));
+        // Chrome alone needs the whole stylesheet before the first paint.
+        // Embed its already minified CSS after HTML processing, keeping scripts external.
+        let minified = if rel == "ui/chrome/index.html" {
+            let css = fs::read_to_string(min_root.join("ui/chrome/styles.css")).expect("chrome CSS built first");
+            assert!(!css.to_ascii_lowercase().contains("</style"));
+            minified.replace(r#"<link rel="stylesheet" href="/styles.css">"#, &format!("<style>{css}</style>"))
+                .replace(r#"<script src="/i18n.js"></script>"#, "")
+        } else {
+            minified
+        };
         let mut packed = u32::try_from(minified.len()).expect("UI files are small").to_le_bytes().to_vec();
         packed.extend(miniz_oxide::deflate::compress_to_vec(minified.as_bytes(), 10));
         write(&min_root.join(rel), minified.as_bytes());

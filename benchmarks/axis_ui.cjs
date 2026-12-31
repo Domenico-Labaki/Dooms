@@ -12,12 +12,13 @@ const page=await browser.newPage({viewport:{width:1060,height:700}});
 page.setDefaultTimeout(3000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
+const combined=!read(ui+'/chrome/index.html').includes('/i18n.js');
 await page.route('**/*',r=>{
 const url = new URL(r.request().url());
 if(url.origin !== "https://axis.chrome") return r.abort();
 const path=url.pathname;
 try{
-if(path==='/i18n.js')return r.fulfill({contentType:'application/javascript',body:'window.MB_I18N='+read('ui/locales/en.json')+';window.MB_META={language:"en",appName:"Axis",scheme:"axis"};window.sent=[];window.ipc={postMessage:m=>sent.push(JSON.parse(m))};'});
+if(path==='/i18n.js'||(combined&&path==='/app.js'))return r.fulfill({contentType:'application/javascript',body:'window.MB_I18N='+read('ui/locales/en.json')+';window.MB_META={language:"en",appName:"Axis",scheme:"axis"};window.sent=[];window.ipc={postMessage:m=>sent.push(JSON.parse(m))};'+(combined?read(ui+'/chrome/app.js'):'')});
 if(path==='/')return r.fulfill({contentType:'text/html',body:read(ui+'/chrome/index.html').replace('<!-- marks -->',['ship-mark','ship-mark-small'].map(id=>'<symbol id="'+id+'" viewBox="0 0 100 100"><g transform="rotate(27 50 50)" fill="currentColor"><path d="M39 25C-8 29-8 71 39 75V63C10 60 10 40 39 37ZM61 25C108 29 108 71 61 75V63C90 60 90 40 61 37Z"/><rect x="44" y="2" width="12" height="96" rx="6"/></g></symbol>').join(''))});
 const file=(path.startsWith('/shared')?ui:path.startsWith('/assets')?'':ui+'/chrome')+path;
 return fs.existsSync(file)?r.fulfill({path:file}):r.abort()

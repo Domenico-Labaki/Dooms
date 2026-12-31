@@ -40,7 +40,7 @@ class Memory(c.Structure):
         (k, c.c_size_t) for k in "peak working pool paged nonpool nonpaged pagefile maxfile private".split()
     ]
 
-def snapshot(pid):
+def snapshot(pid, births=None):
     h = w.HANDLE(kernel.CreateToolhelp32Snapshot(2, 0))
     entry = Process(c.sizeof(Process))
     children = {}
@@ -69,6 +69,8 @@ def snapshot(pid):
                 continue  # PID reused after the old parent exited.
             if name:
                 names.append(name.lower())
+                if births is not None:
+                    births.append((times[0].value - 116444736000000000) / 10000)
             for child, child_name in children.get(p, []):
                 ids.append((child, child_name, times[0].value))
             samples[p] = (m.private, (times[2].value + times[3].value) / 1e7)
@@ -152,7 +154,7 @@ class Local(BaseHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
-def measure(exe, case, dest, settle, timing_only=False):
+def measure(exe, case, dest, settle, timing_only=False, phases=False):
     profile = dest / uuid.uuid4().hex
     cfg = profile / "config"
     cfg.mkdir(parents=True)
@@ -196,6 +198,14 @@ def measure(exe, case, dest, settle, timing_only=False):
             if awake == 1:
                 item = reports[0]
                 row.update(page_ms=item["load"], startup_to_fcp_ms=round(item["origin"]+item["fcp"]-start_utc,2))
+                if phases:
+                    # Read OS creation times after first paint, without instrumenting either browser.
+                    births = []
+                    snapshot(proc.pid, births)
+                    stamps = sorted(t - start_utc for t in births)
+                    row.update(engine_ms=round(stamps[0], 2), last_child_ms=round(stamps[-1], 2),
+                               navigation_ms=round(item["origin"] - start_utc, 2), paint_ms=item["fcp"],
+                               child_starts_ms=[round(t, 2) for t in stamps])
             row.update(loaded=len(reports), expected_tabs=count)
             if case == "wake":
                 time.sleep(1.2)
@@ -252,6 +262,7 @@ def run():
     parser.add_argument("--runs",type=int,default=1)
     parser.add_argument("--settle",type=int,default=22)
     parser.add_argument("--timing-only",action="store_true",help="Page-load series without idle or memory collection")
+    parser.add_argument("--phases",action="store_true",help="Record child startup, navigation and paint separately")
     args=parser.parse_args()
     if args.timing_only and not set(args.cases.split(",")) <= {"simple","heavy"}:
         parser.error("--timing-only requires --cases simple,heavy or one of these")
@@ -273,7 +284,7 @@ def run():
             # A disappearing child invalidates the whole pair. Retry both, preserving order.
             for attempt in range(3):
                 try:
-                    pair=[measure(exe.resolve(),case,dest,args.settle,args.timing_only)
+                    pair=[measure(exe.resolve(),case,dest,args.settle,args.timing_only,args.phases)
                           for exe in args.binaries[::(-1 if n%2 else 1)]]
                     break
                 except RuntimeError as error:
@@ -288,7 +299,7 @@ def run():
     for exe in args.binaries:
         for case in args.cases.split(","):
             group=[r for r in results if r["exe"]==exe.name and r["case"]==case]
-            for key in ("window_ms","startup_to_fcp_ms","page_ms","wake_ms","private_mib","cpu_pct_core"):
+            for key in ("window_ms","engine_ms","last_child_ms","navigation_ms","paint_ms","startup_to_fcp_ms","page_ms","wake_ms","private_mib","cpu_pct_core"):
                 vals=[r[key] for r in group if key in r]
                 if vals:
                     print(exe.name,case,key,"median",statistics.median(vals),"stdev",round(statistics.pstdev(vals),2))
