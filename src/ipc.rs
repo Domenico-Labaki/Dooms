@@ -136,6 +136,8 @@ pub enum Shortcut {
     Tab7,
     #[serde(rename = "tab-8")]
     Tab8,
+    #[serde(rename = "tab-9")]
+    Tab9,
     LastTab,
     Back,
     Forward,
@@ -181,7 +183,7 @@ impl Shortcut {
         serde_json::from_value(name.into()).ok()
     }
 
-    /// 1-based tab index for `Ctrl+1..8`.
+    /// 1-based unpinned tab index for `Ctrl+1..9`.
     pub fn tab_number(self) -> Option<usize> {
         Some(match self {
             Shortcut::Tab1 => 1,
@@ -192,6 +194,7 @@ impl Shortcut {
             Shortcut::Tab6 => 6,
             Shortcut::Tab7 => 7,
             Shortcut::Tab8 => 8,
+            Shortcut::Tab9 => 9,
             _ => return None,
         })
     }

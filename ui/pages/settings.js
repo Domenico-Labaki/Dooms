@@ -1387,9 +1387,9 @@
       var now = state.shortcuts[id];
       if (row.fixed) {
         var labels = [];
-        for (var n = 1; n <= 8; n++) labels.push(state.shortcuts["tab-" + n].labels[0]);
+        for (var n = 1; n <= 9; n++) labels.push(state.shortcuts["tab-" + n].labels[0]);
         var all = labels.every(Boolean);
-        return setText(row.fixed, all ? labels[0] + " … " + labels[7] : labels.filter(Boolean).join(", "));
+        return setText(row.fixed, all ? labels[0] + " … " + labels[8] : labels.filter(Boolean).join(", "));
       }
       if (waiting === id) return;
       setText(row.button, now.labels[0] || MB.t("settings.shortcuts.set"));

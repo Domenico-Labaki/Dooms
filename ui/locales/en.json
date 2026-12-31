@@ -964,7 +964,7 @@
       "page": "Shortcuts for the page",
       "open": "Shortcuts to open",
       "hint": "Click a shortcut, then press the new keys. They work in every page, also while it is loading or stuck.",
-      "tabNumbers": "Go to tab 1 to 8",
+      "tabNumbers": "Go to unpinned tab 1 to 9",
       "lastTab": "Go to the last tab",
       "nextTab": "Next tab",
       "previousTab": "Previous tab",

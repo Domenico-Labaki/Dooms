@@ -964,7 +964,7 @@
       "page": "Raccourcis de la page",
       "open": "Raccourcis pour ouvrir",
       "hint": "Cliquez sur un raccourci, puis appuyez sur les nouvelles touches. Elles fonctionnent sur toutes les pages, même en cours de chargement ou bloquées.",
-      "tabNumbers": "Aller à l’onglet 1 à 8",
+      "tabNumbers": "Aller à l’onglet non épinglé 1 à 9",
       "lastTab": "Aller au dernier onglet",
       "nextTab": "Onglet suivant",
       "previousTab": "Onglet précédent",

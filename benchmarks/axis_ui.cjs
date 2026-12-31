@@ -38,8 +38,12 @@ window.mb.update(s)
 await page.waitForTimeout(300);
 await page.screenshot({path:'target/axis-checks/chrome.png'});
 assert.equal(await page.locator("#axis-caption").count(),0);
-await page.evaluate(()=>{MB.meta.keys={"new-tab":"Ctrl+T","open-settings":"Ctrl+,","back":"Alt+Left","focus-address-bar":"Ctrl+L","open-downloads":"Ctrl+J","toggle-sidebar":"Ctrl+B","close-tab":"Ctrl+W","reload":"Ctrl+R"}});
+await page.evaluate(()=>{MB.meta.keys={"tab-1":"Ctrl+1","tab-2":"Ctrl+2","tab-3":"Ctrl+3","tab-4":"Ctrl+4","new-tab":"Ctrl+T","open-settings":"Ctrl+,","back":"Alt+Left","focus-address-bar":"Ctrl+L","open-downloads":"Ctrl+J","toggle-sidebar":"Ctrl+B","close-tab":"Ctrl+W","reload":"Ctrl+R"}});
 await page.keyboard.down("Control");
+async function numberedTabs() {
+  return page.locator(".ax-keycap[data-tab-id]").evaluateAll(list=>list.map(el=>[el.dataset.tabId,el.textContent]));
+}
+assert.deepEqual(await numberedTabs(),[["3","1"],["4","2"],["5","3"]]);
 const hints=await page.locator(".ax-keycap").allTextContents();
 assert(hints.includes("T") && hints.includes(","),JSON.stringify(hints));
 for (const [control,key] of [["#new-tab","T"],["#address","L"],["#settings",","]]) {
@@ -75,6 +79,9 @@ assert.equal(await tabY(),startY);
 assert.equal(await page.locator("#axis-switch button:visible").count(),1);
 const closeHint=await page.locator(".ax-keycap").filter({hasText:/^W$/}).boundingBox();
 assert(closeHint.x+closeHint.width<=48);
+const firstNumber=await page.locator('.ax-keycap[data-tab-id="3"]').boundingBox();
+assert(firstNumber.x+firstNumber.width<=closeHint.x);
+assert.deepEqual(await numberedTabs(),[["3","1"],["4","2"],["5","3"]]);
 assert(await page.locator("#axis-orbit").isVisible());
 await page.screenshot({path:"target/axis-checks/rail.png"});
 await page.mouse.move(10,230);

@@ -707,9 +707,15 @@
       search.classList.toggle("ax-keycap-search", mask === primary);
     }
     if (!mask || !MB.meta.keys) return;
-    const controls = document.querySelectorAll("[data-keys], .tab.active .tab-close");
+    // Count only open, unpinned tabs. Hidden group members retain their
+    // positions just as they do in TabManager. Only paint visible rows.
+    let number = 0;
+    const controls = document.querySelectorAll("[data-keys], .tab:not(.pinned), .tab.active .tab-close");
+    const scroller = document.getElementById("sidebar-scroll")?.getBoundingClientRect();
     for (const control of controls) {
-      const command = control.dataset.keys || "close-tab";
+      const tab = control.classList.contains("tab");
+      if (tab && ++number > 9) continue;
+      const command = tab ? "tab-" + number : control.dataset.keys || "close-tab";
       const key = remaining(MB.meta.keys[command] || "", mask);
       if (!key || control.disabled) continue;
       const anchor = command === "close-tab" && control.closest("#sidebar") &&
@@ -717,12 +723,17 @@
         ? control.closest(".tab") : control;
       const r = anchor.getBoundingClientRect();
       if (!r.width || r.bottom < 0 || r.top > innerHeight || getComputedStyle(anchor).visibility === "hidden") continue;
+      if (scroller && anchor.closest("#sidebar-scroll") &&
+          (r.top + r.height / 2 < scroller.top || r.top + r.height / 2 > scroller.bottom)) continue;
       const badge = document.createElement("kbd");
+      if (tab) badge.dataset.tabId = control.dataset.id;
       badge.className = "ax-keycap";
       badge.textContent = key;
       badge.setAttribute("aria-hidden", "true");
       const wide = r.width > 80;
-      badge.style.right = Math.max(2, innerWidth - r.right + (wide ? 7 : -2)) + "px";
+      const offset = tab && control.classList.contains("active") && MB.meta.keys["close-tab"] &&
+        remaining(MB.meta.keys["close-tab"], mask) ? (wide ? 33 : 17) : (wide ? 7 : -2);
+      badge.style.right = Math.max(2, innerWidth - r.right + offset) + "px";
       badge.style.top = Math.min(innerHeight - 18, wide ? r.top + r.height / 2 - 8 : r.bottom - 13) + "px";
       badges.push(badge);
     }

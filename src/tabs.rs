@@ -777,9 +777,9 @@ impl TabManager {
         Some(self.tabs[next].id)
     }
 
-    /// Tab at 1-based position `n` (Ctrl+1..8).
+    /// Nth regular tab in this Space. Pins occupy a separate prefix.
     pub fn nth(&self, n: usize) -> Option<TabId> {
-        n.checked_sub(1).and_then(|i| self.tabs.get(i)).map(|t| t.id)
+        self.tabs.iter().filter(|t| !t.pinned).nth(n.checked_sub(1)?).map(|t| t.id)
     }
 
     pub fn last(&self) -> Option<TabId> {
@@ -1514,6 +1514,25 @@ mod tests {
         m.get_mut(b).unwrap().playing_audio = false;
         assert!(m.set_sleeping(b));
         assert!(!m.get(b).unwrap().playing_audio);
+    }
+
+    #[test]
+    fn shortcuts_follow_regular_tabs_after_pin_move_and_close() {
+        let now = Instant::now();
+        let mut m = TabManager::new();
+        let pin = open(&mut m, "pin", now);
+        m.set_pinned(pin, true);
+        assert_eq!(m.nth(1), None);
+        let ids: Vec<_> = (1..=10).map(|i| open(&mut m, &format!("site{i}"), now)).collect();
+        assert_eq!(m.nth(1), Some(ids[0]));
+        assert_eq!(m.nth(9), Some(ids[8]));
+        m.move_tab(ids[3], 1);
+        assert_eq!(m.nth(1), Some(ids[3]));
+        m.set_pinned(ids[3], true);
+        assert_eq!(m.nth(1), Some(ids[0]));
+        m.close(ids[0], now);
+        assert_eq!(m.nth(1), Some(ids[1]));
+        assert_eq!(m.nth(9), None);
     }
 
     #[test]

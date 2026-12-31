@@ -33,6 +33,8 @@ Shared Spaces use the same sign-ins, history and site storage. On Windows, for s
 
 [See the same build with the assistant closed](assets/axis-new-tab.png)
 
+Hold **Ctrl** (**⌘** on Mac) to reveal tab numbers. Press **1–9** with that modifier to select a regular tab in the current Space. Pinned tabs, favorites and bookmarks do not take a number.
+
 Drag a tab into Bookmarks to save it. Drag a bookmark into a folder or back to the root to reorganize it. Media controls load on demand. Playback detection, embedded video and picture-in-picture support vary by engine and site.
 
 ## Run on Windows

@@ -249,7 +249,8 @@ const COMMANDS: &[(Shortcut, &str, Option<&str>)] = &[
     (Shortcut::Tab6, "Mod+6", None),
     (Shortcut::Tab7, "Mod+7", None),
     (Shortcut::Tab8, "Mod+8", None),
-    (Shortcut::LastTab, "Mod+9", None),
+    (Shortcut::Tab9, "Mod+9", None),
+    (Shortcut::LastTab, "", None),
     (Shortcut::TabSearch, "Mod+Shift+A", None),
     (Shortcut::NewPrivateWindow, "Mod+Shift+N", None),
     (Shortcut::CloseWindow, "", None),
@@ -460,6 +461,19 @@ mod tests {
     }
 
     #[test]
+    fn number_shortcuts_match_the_tab_keycaps() {
+        for mac in [false, true] {
+            let map = Keymap::new(&Changes::new(), mac);
+            for n in 1..=9 {
+                let key = does(&map, &format!("Mod+{n}"), mac).unwrap();
+                assert_eq!(key.tab_number(), Some(n));
+                assert_eq!(key.name(), format!("tab-{n}"));
+            }
+            assert_eq!(does(&map, "Mod+0", mac), Some(Shortcut::ZoomReset));
+        }
+    }
+
+    #[test]
     fn a_page_can_only_be_muted_where_the_engine_can() {
         for mac in [false, true] {
             let mut chosen = changes(&[("mute-tab", "Mod+Shift+M")]);
@@ -595,7 +609,7 @@ mod tests {
         let mut rows: Vec<&str> = page.split("data-command=\"").skip(1).filter_map(|t| t.split('"').next()).collect();
         rows.sort_unstable();
         // One row for all the numbers.
-        let numbers = |name: &String| !matches!(&**name, "tab-2" | "tab-3" | "tab-4" | "tab-5" | "tab-6" | "tab-7" | "tab-8");
+        let numbers = |name: &String| !matches!(&**name, "tab-2" | "tab-3" | "tab-4" | "tab-5" | "tab-6" | "tab-7" | "tab-8" | "tab-9");
         let mut names: Vec<String> = COMMANDS.iter().map(|(c, ..)| c.name()).filter(numbers).collect();
         names.sort_unstable();
         assert_eq!(rows, names);
