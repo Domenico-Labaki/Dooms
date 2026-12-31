@@ -2,6 +2,7 @@
 const pw = require("playwright");
 const fs = require("node:fs");
 const assert = require("node:assert").strict;
+const ui = process.env.AXIS_UI_ROOT || "ui";
 const read = file => fs.readFileSync(file, "utf8");
 fs.mkdirSync("target/axis-checks", {recursive:true});
 (async()=>{
@@ -17,8 +18,8 @@ if(url.origin !== "https://axis.chrome") return r.abort();
 const path=url.pathname;
 try{
 if(path==='/i18n.js')return r.fulfill({contentType:'application/javascript',body:'window.MB_I18N='+read('ui/locales/en.json')+';window.MB_META={language:"en",appName:"Axis",scheme:"axis"};window.sent=[];window.ipc={postMessage:m=>sent.push(JSON.parse(m))};'});
-if(path==='/')return r.fulfill({contentType:'text/html',body:read('ui/chrome/index.html').replace('<!-- marks -->',['ship-mark','ship-mark-small'].map(id=>'<symbol id="'+id+'" viewBox="0 0 100 100"><g transform="rotate(27 50 50)" fill="currentColor"><path d="M39 25C-8 29-8 71 39 75V63C10 60 10 40 39 37ZM61 25C108 29 108 71 61 75V63C90 60 90 40 61 37Z"/><rect x="44" y="2" width="12" height="96" rx="6"/></g></symbol>').join(''))});
-const file=(path.startsWith('/shared')?'ui':path.startsWith('/assets')?'':'ui/chrome')+path;
+if(path==='/')return r.fulfill({contentType:'text/html',body:read(ui+'/chrome/index.html').replace('<!-- marks -->',['ship-mark','ship-mark-small'].map(id=>'<symbol id="'+id+'" viewBox="0 0 100 100"><g transform="rotate(27 50 50)" fill="currentColor"><path d="M39 25C-8 29-8 71 39 75V63C10 60 10 40 39 37ZM61 25C108 29 108 71 61 75V63C90 60 90 40 61 37Z"/><rect x="44" y="2" width="12" height="96" rx="6"/></g></symbol>').join(''))});
+const file=(path.startsWith('/shared')?ui:path.startsWith('/assets')?'':ui+'/chrome')+path;
 return fs.existsSync(file)?r.fulfill({path:file}):r.abort()
 }catch(e){console.log(e);return r.abort()}
 });
@@ -42,8 +43,11 @@ await page.keyboard.down("Control");
 const hints=await page.locator(".ax-keycap").allTextContents();
 assert(hints.includes("T") && hints.includes(","),JSON.stringify(hints));
 for (const [control,key] of [["#new-tab","T"],["#address","L"],["#settings",","]]) {
-  const button=await page.locator(control).boundingBox();
-  const badge=await page.locator(".ax-keycap").filter({hasText:key}).first().boundingBox();
+  // A layout refresh can replace every keycap between two Playwright calls.
+  const [button,badge]=await page.evaluate(([selector,key])=>{
+    const hint=[...document.querySelectorAll(".ax-keycap")].find(el=>el.textContent===key);
+    return [document.querySelector(selector),hint].map(el=>el.getBoundingClientRect().toJSON());
+  },[control,key]);
   if (button.width>80) {
     assert(Math.abs(button.y+button.height/2-badge.y-badge.height/2)<1);
     assert(Math.abs(button.x+button.width-badge.x-badge.width-7)<1);

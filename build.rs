@@ -136,7 +136,6 @@ mod asset_minify {
         "ui/shared/tokens.css",
         "ui/shared/motion.css",
         "ui/chrome/styles.css",
-        "ui/chrome/spaces.css",
         "ui/pages/pages.css",
         "ui/pages/settings.css",
         "ui/pages/stats.css",
@@ -151,9 +150,7 @@ mod asset_minify {
         "ui/shared/newtab.js",
         "ui/shared/link_preview.js",
         "ui/chrome/app.js",
-        "ui/chrome/spaces.js",
         "ui/chrome/player.js",
-        "ui/chrome/ntp.js",
         "ui/overlay/overlay.js",
         "ui/pages/lists.js",
         "ui/pages/history.js",
@@ -221,6 +218,32 @@ mod asset_minify {
         let src_path = manifest.join(rel);
         let raw = fs::read_to_string(&src_path)
             .unwrap_or_else(|e| panic!("failed to read asset {}: {e}", src_path.display()));
+        // Keep the source files separate for offline UI tests. In the installed browser
+        // fetch the sidebar and new tab code in the same request as the shell.
+        let asset = |name: &str| {
+            let file = format!("ui/{name}");
+            println!("cargo:rerun-if-changed={file}");
+            fs::read_to_string(manifest.join(file)).expect("missing chrome asset")
+        };
+        let raw = match rel {
+            "ui/chrome/styles.css" => format!(
+                "{}\n{}\n{raw}\n{}",
+                asset("shared/tokens.css"), asset("shared/motion.css"), asset("chrome/spaces.css")
+            ),
+            "ui/chrome/app.js" => format!(
+                "{}\n;{}\n;{}\n;{}\n;{raw}",
+                asset("shared/common.js"), asset("shared/newtab.js"), asset("chrome/ntp.js"), asset("chrome/spaces.js")
+            ),
+            "ui/chrome/index.html" => raw
+                .replace(r#"<link rel="stylesheet" href="/shared/tokens.css">"#, "")
+                .replace(r#"<link rel="stylesheet" href="/shared/motion.css">"#, "")
+                .replace(r#"<script src="/shared/common.js"></script>"#, "")
+                .replace(r#"<script src="/shared/newtab.js" defer></script>"#, "")
+                .replace(r#"<link rel="stylesheet" href="/spaces.css">"#, "")
+                .replace(r#"<script src="/ntp.js" defer></script>"#, "")
+                .replace(r#"<script src="/spaces.js" defer></script>"#, ""),
+            _ => raw,
+        };
         let minified = minifier(&draw_marks(manifest, raw));
         let mut packed = u32::try_from(minified.len()).expect("UI files are small").to_le_bytes().to_vec();
         packed.extend(miniz_oxide::deflate::compress_to_vec(minified.as_bytes(), 10));

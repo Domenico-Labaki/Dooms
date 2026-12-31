@@ -265,13 +265,10 @@ const MOTION_CSS: Packed = packed!("ui/shared/motion.css");
 const COMMON_JS: Packed = packed!("ui/shared/common.js");
 const NEW_TAB_JS: Packed = packed!("ui/shared/newtab.js");
 const CHROME_HTML: Packed = packed!("ui/chrome/index.html");
-const SPACE_JS: Packed = packed!("ui/chrome/spaces.js");
 const PLAYER_JS: Packed = packed!("ui/chrome/player.js");
-const SPACE_CSS: Packed = packed!("ui/chrome/spaces.css");
 const CHROME_CSS: Packed = packed!("ui/chrome/styles.css");
 const CHROME_JS: Packed = packed!("ui/chrome/app.js");
 const PAGES_CSS: Packed = packed!("ui/pages/pages.css");
-const CHROME_NTP_JS: Packed = packed!("ui/chrome/ntp.js");
 const OVERLAY_HTML: Packed = packed!("ui/overlay/index.html");
 const OVERLAY_CSS: Packed = packed!("ui/overlay/overlay.css");
 const OVERLAY_JS: Packed = packed!("ui/overlay/overlay.js");
@@ -444,12 +441,9 @@ fn asset(page: Option<InternalPage>, path: &str, lang: &str) -> Option<(Cow<'sta
     let page = page?;
     let found = match (page, path) {
         (InternalPage::Chrome, "/" | "/index.html") => Some((CHROME_HTML, HTML)),
-        (InternalPage::Chrome, "/spaces.js") => Some((SPACE_JS, JS)),
         (InternalPage::Chrome, "/player.js") => Some((PLAYER_JS, JS)),
-        (InternalPage::Chrome, "/spaces.css") => Some((SPACE_CSS, CSS)),
         (InternalPage::Chrome, "/styles.css") => Some((CHROME_CSS, CSS)),
         (InternalPage::Chrome, "/app.js") => Some((CHROME_JS, JS)),
-        (InternalPage::Chrome, "/ntp.js") => Some((CHROME_NTP_JS, JS)),
         (InternalPage::Overlay, "/" | "/index.html") => Some((OVERLAY_HTML, HTML)),
         (InternalPage::Overlay, "/overlay.css") => Some((OVERLAY_CSS, CSS)),
         (InternalPage::Overlay, "/overlay.js") => Some((OVERLAY_JS, JS)),
@@ -790,13 +784,21 @@ mod tests {
     }
 
     #[test]
+    fn chrome_bundles_startup_assets_and_loads_the_player_on_demand() {
+        for path in ["/shared/", "/ntp.js", "/spaces.js", "/spaces.css", "/player.js"] {
+            assert!(!CHROME_HTML.text().contains(path), "unexpected startup request for {path}");
+        }
+        assert!(CHROME_JS.text().contains("window.axisSpaces"));
+        assert!(CHROME_JS.text().contains("ntp-query"));
+        assert!(CHROME_CSS.text().contains("#axis-switch"));
+    }
+
+    #[test]
     fn ui_files_never_hardcode_the_product_name() {
         for (name, body) in [
             ("chrome/index.html", CHROME_HTML),
             ("chrome/app.js", CHROME_JS),
-            ("chrome/spaces.js", SPACE_JS),
             ("chrome/player.js", PLAYER_JS),
-            ("chrome/ntp.js", CHROME_NTP_JS),
             ("overlay/index.html", OVERLAY_HTML),
             ("overlay/overlay.js", OVERLAY_JS),
             ("pages/settings.html", SETTINGS_HTML),
