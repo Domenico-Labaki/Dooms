@@ -1,0 +1,24 @@
+# Axis performance and availability evidence
+
+Ranked by usefulness to a prospective user. Checked 31 December 2026 against [19cebdc](https://github.com/Domenico-Labaki/axis/commit/19cebdc4ccb57832ca97653a69dd19de5b904dcc) and the authenticated GitHub release draft for `v0.1.0-beta.1`. This is a claim inventory, not a timeline.
+
+1. **Keep your place without running every page.** Unopened Spaces stay saved. Restored tabs can sleep without a live web view. Memory Saver releases inactive views and reloads pages on demand. It can protect pinned tabs, spare playing audio, respond to low RAM and cap awake tabs. Inactivity options are 5, 10, 15, 30 or 60 minutes, or never. Reloading may lose unsaved page state. [Space state](../src/app/live.rs) · [Restoration](../src/app/mod.rs) · [Memory policy](../src/memory.rs)
+2. **Start with the page you asked for.** Windows starts a single requested website ahead of the sidebar without waiting for the site to respond. The shell bundles styles and translations, reducing initial browser interface requests from **four to two** versus the previous build. This measures internal UI requests only. It says nothing about halving launch time or website traffic. [Implementation](https://github.com/Domenico-Labaki/axis/commit/19cebdc4ccb57832ca97653a69dd19de5b904dcc) · [Startup notes](../benchmarks/AXIS.md)
+3. **Use resources on demand.** Media controls load when needed. The browser works without an account or resident agent. Each Codex question starts a temporary app server. Optional Energy Saver can activate on battery, below 20% or always. When active it caps background inactivity at five minutes with Memory Saver enabled or uses ten minutes otherwise. No verified battery-life gain. [Energy policy](../src/energy.rs) · [Browser integration](../src/app/mod.rs) · [Assistant](../README.md#assistant-and-external-tools)
+4. **One desktop browser for Windows, Linux and macOS.** Rust shell, SQLite profile data, system web engines through Wry. Windows x64 uses WebView2 and has unsigned setup and portable ZIP builds. Linux x86_64 and ARM64 use WebKitGTK 4.1 with AppImage and Debian builds. Intel and Apple Silicon Macs use WKWebView with universal DMG and ZIP builds, ad hoc signed and unnotarized. Eight candidate packages. Engine behavior varies. Only Windows currently supports isolated Space windows. Linux and macOS passed packaging and smoke checks according to the draft. Native Intel Mac testing remains open. [Package notes](../packaging/release-notes.md) · [Workflow](../.github/workflows/release.yml) · [Candidate build](https://github.com/Domenico-Labaki/axis/actions/runs/52974589589)
+5. **Open source on GitHub.** [Axis](https://github.com/Domenico-Labaki/axis) is public under the [MIT license](../LICENSE). GitHub CLI returned PUBLIC, no latest published release and a single draft, Spindle 0.1.0-beta.1. The source is available now. Check [Releases](https://github.com/Domenico-Labaki/axis/releases) again before promising downloadable builds. Updates require manual installation. Clean-machine installation, signed-in Codex and streaming remain release checks. The 2027 positioning is a campaign theme, not a confirmed release date.
+
+## Performance evidence for internal review
+
+The draft reports Windows portable measurements for the exact revision above. Each series used 20 alternating matched pairs per workload against the unchanged reference with fresh profiles, bundled filters and local pages. These are reported medians in milliseconds, not independently rerun measurements. The draft can be inspected with repository access via `gh release view v0.1.0-beta.1 --repo Domenico-Labaki/axis`.
+
+| Axis metric | First series | Repeat | Relative change first / repeat |
+|---|---:|---:|---:|
+| Launch to first contentful paint, simple | 462.54 | 780.74 | −1.8% / −2.5% |
+| Launch to first contentful paint, heavy | 462.94 | 790.73 | −1.1% / −6.1% |
+| Navigation to load, simple | 64.80 | 102.55 | +6.4% / +2.2% |
+| Navigation to load, heavy | 109.15 | 170.80 | +4.4% / +0.1% |
+
+First paint met the 5% overhead budget throughout. Simple load missed it once. Absolute timings varied substantially. Avoid claims about real-world speed, universal sub-second launch or superiority to other browsers.
+
+[Historical Windows results](../benchmarks/AXIS.md) cover a different executable. Private memory medians were 168.38 MiB idle, 499.21 MiB with ten pages open and 340.28 MiB with 50 saved and only five awake. Short-sample idle CPU was 0.00% of one core. Automated selection to paint took 2,193.75 ms including UI automation, with 84 ms from navigation to paint. None qualifies the present release. Sub-100 ms Space switching, sub-50 ms command bar and 60 fps are verification targets. Independent Linux and macOS performance data remain outstanding.
