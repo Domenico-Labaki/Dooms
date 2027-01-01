@@ -101,3 +101,34 @@ With Playwright and Edge available, run `node benchmarks/axis_ui.cjs` for keyboa
 - Exercise full profile isolation through the UI after sleep, restart, split view and account changes. Test crash recovery and the Codex path with a signed-in test account.
 - Check the installed and portable candidate binaries on a clean end-user Windows desktop, including missing WebView2 and taskbar identity. Qualify authenticated upgrades from a published earlier version before recommending them.
 - Verify live streaming and site compatibility. Independent agent-controlled tabs, multi-step browser actions, live update qualification and a tested extension catalog are outstanding.
+
+## Local Windows beta checks at 589b0a6
+
+Optimized Windows x64, WebView2 159.0.4402.78, Balanced mode, alternating fresh profiles against e25ee31. Each cell shows median milliseconds from launch to first contentful paint, Gunwale → Axis. These figures describe the local build. Keep the 5% gate open.
+
+| Pairs per workload | Simple | Heavy |
+|---|---|---|
+| 10, container downloads active | 510.84 → 667.94 (+30.8%) | 607.31 → 679.73 (+11.9%) |
+| 12, extra phase instrumentation and containers paused | 751.35 → 730.50 (−2.8%) | 714.76 → 629.36 (−11.9%) |
+| 20, Docker stopped | 686.84 → 767.87 (+11.8%) | 500.54 → 488.33 (−2.4%) |
+
+In the 20-pair run, window creation took 38.16 → 37.03 ms on the simple workload. The gap appears after the window is created. Simple navigation to load measured 57.95 → 62.95 ms and heavy navigation 106.75 → 106.10 ms. Timing variance was high, so these runs do not establish a single root cause.
+
+The local suite passed 709 Rust tests, Clippy and four media tests. With Node, Edge and Playwright available, run `python benchmarks/axis_desktop.py smoke path/to/axis.exe` on Windows. The test uses a disposable desktop and profile, loads a public CC0 video, generates a short test tone and kills only its own browser instances. It checks the missing-runtime exit, video priority, PiP, audio pause, crash restore and private storage. Use `privacy` instead of `smoke` to check isolated profiles and the offline CLI, MCP and assistant fixtures.
+
+## Native WebKit comparison at 589b0a6
+
+[Linux and macOS run](https://github.com/Domenico-Labaki/axis/actions/runs/53208701486). Five alternating pairs per system. Each launch starts a fresh profile and loads the same local page. The page reports after two animation frames. Each cell shows Gunwale → Axis medians. CPU is sampled for three seconds after settling for three seconds.
+
+| System | Launch to callback, ms | Resident memory, MiB | CPU, % of one core |
+|---|---:|---:|---:|
+| Ubuntu x64 | 226.73 → 244.63 | 354.45 → 364.43 | 0.333 → 0.333 |
+| macOS | 1936.59 → 1957.77 | 93.86 → 94.30 | 1.239 → 1.509 |
+
+This measures the parent and visible descendants. Shared pages can count repeatedly in summed RSS, and detached WebKit services on macOS may be missing. Compare within each OS only. The Windows test uses the browser's first paint timing. Linux startup exceeded the +5% budget. The Mac sample stayed inside it. These hosted runs cannot establish an absolute speed guarantee.
+
+Both engines kept persistent cookies and local storage separate across two isolated profiles and restored the original profile after restart. Video playback, pause and resume passed on both. No PiP API was available for the Linux test stream. Mac advertised PiP but did not enter it on a scripted request. Confirm the floating window from a real user gesture before claiming support.
+
+## Packaged Windows candidate at 589b0a6
+
+The [Windows x64 workflow package](https://github.com/Domenico-Labaki/axis/actions/runs/53208701415/job/164772283689) ran 20 alternating pairs per workload against e25ee31. The simple median to first paint was 867.16 → 909.15 ms (+4.8%). Heavy was 877.97 → 1000.31 ms (+13.9%). Navigation to load took 76.80 → 96.05 ms (+25.1%) and 137.65 → 138.40 ms (+0.5%) respectively. The build exceeds the budget. Timing variability and different results for the local build warrant further profiling before release.
