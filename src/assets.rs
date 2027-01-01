@@ -55,8 +55,21 @@ mod tests {
 
     #[test]
     fn packed_files_round_trip() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let mut icons = String::from("window.MB.favoriteIcons={");
+        for (name, svg) in [
+            ("wikipedia", include_bytes!("../assets/icons/quicklinks/wikipedia.svg").as_slice()),
+            ("github", include_bytes!("../assets/icons/quicklinks/github.svg").as_slice()),
+            ("youtube", include_bytes!("../assets/icons/quicklinks/youtube.svg").as_slice()),
+            ("hackernews", include_bytes!("../assets/icons/quicklinks/hackernews.svg").as_slice()),
+        ] {
+            let encoded = STANDARD.encode(svg);
+            icons.push_str(&format!("'/assets/ql/{name}.svg':'data:image/svg+xml;base64,{encoded}',"));
+        }
+        icons.push_str("};");
         let scripts = [
             include_str!("../ui/shared/common.js"),
+            icons.as_str(),
             include_str!("../ui/shared/newtab.js"),
             include_str!("../ui/chrome/ntp.js"),
             include_str!("../ui/chrome/spaces.js"),
