@@ -95,8 +95,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),Page) as server, tempfile.TemporaryDire
             sample = run(binary,Path(tmp)/f'{binary.name}{i}',f'{binary.name}{i}')
             results[binary.name].append(sample)
             print(binary.name, sample, flush=True)
+    medians = {}
     for name, samples in results.items():
-        print('MEDIAN',name,{k:statistics.median(s[k] for s in samples) for k in samples[0]},flush=True)
+        medians[name] = {k: statistics.median(s[k] for s in samples) for k in samples[0]}
+        print('MEDIAN', name, medians[name], flush=True)
+    change = medians['axis']['startup_ms'] / medians['gunwale']['startup_ms'] - 1
+    print(f"Startup delta {change:+.2%} over {len(results['axis'])} fresh-profile pairs", flush=True)
     Path('measurements.json').write_text(json.dumps(results,indent=2))
     for n in (1,2):
         run(binaries[1],Path(tmp)/f'isolated{n}','boundary',isolated=True)

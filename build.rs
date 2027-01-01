@@ -230,10 +230,22 @@ mod asset_minify {
                 "{}\n{}\n{raw}\n{}",
                 asset("shared/tokens.css"), asset("shared/motion.css"), asset("chrome/spaces.css")
             ),
-            "ui/chrome/app.js" => format!(
-                "{}\n;{}\n;{}\n;{}\n;{raw}",
-                asset("shared/common.js"), asset("shared/newtab.js"), asset("chrome/ntp.js"), asset("chrome/spaces.js")
-            ),
+            "ui/chrome/app.js" => {
+                use base64::{Engine, engine::general_purpose::STANDARD};
+                // One copy per shell, without extra renderer requests or
+                // appending image bytes to every state update.
+                let mut icons = String::new();
+                for name in ["wikipedia", "github", "youtube", "hackernews"] {
+                    let path = format!("assets/icons/quicklinks/{name}.svg");
+                    println!("cargo:rerun-if-changed={path}");
+                    let data = STANDARD.encode(fs::read(manifest.join(path)).expect("missing favorite icon"));
+                    icons.push_str(&format!("'/assets/ql/{name}.svg':'data:image/svg+xml;base64,{data}',"));
+                }
+                format!(
+                    "{}\n;window.MB.favoriteIcons={{{icons}}};\n;{}\n;{}\n;{}\n;{raw}",
+                    asset("shared/common.js"), asset("shared/newtab.js"), asset("chrome/ntp.js"), asset("chrome/spaces.js")
+                )
+            }
             "ui/chrome/index.html" => raw
                 .replace(r#"<link rel="stylesheet" href="/shared/tokens.css">"#, "")
                 .replace(r#"<link rel="stylesheet" href="/shared/motion.css">"#, "")

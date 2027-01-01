@@ -329,7 +329,7 @@ window.axisInitNewTab = function () {
       img.loading = "lazy";
       img.addEventListener("load", function () { mono.classList.add("img-ok"); });
       img.addEventListener("error", function () { img.remove(); });
-      img.src = link.favicon;
+      img.src = MB.favoriteIcons?.[link.favicon] || link.favicon;
       mono.appendChild(img);
     }
     return mono;

@@ -95,6 +95,11 @@ def window(pid):
     user.EnumWindows(visit, 0)
     return result[0] if result else None
 
+class FixtureServer(ThreadingHTTPServer):
+    # The default listen backlog can be smaller than Chromium's parallel connections.
+    request_queue_size = 128
+
+
 class Local(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -165,7 +170,7 @@ def measure(exe, case, dest, settle, timing_only=False, phases=False):
     (cfg / "config.json").write_text(json.dumps(prefs))
     env = dict(os.environ, MB_PROFILE_DIR=str(profile), AXIS_PROFILE_DIR=str(profile))
     count, awake = {"idle":(0,0), "simple":(1,1), "heavy":(1,1), "ten":(10,10), "saved":(50,5), "wake":(2,1)}[case]
-    with ThreadingHTTPServer(("127.0.0.1",0), Local) as server:
+    with FixtureServer(("127.0.0.1",0), Local) as server:
         server.reports = queue.Queue()
         server.many = awake > 1
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -192,7 +197,7 @@ def measure(exe, case, dest, settle, timing_only=False, phases=False):
                 try:
                     reports.append(server.reports.get(timeout=30))
                 except queue.Empty as error:
-                    raise RuntimeError(f"{case} received {len(reports)} of {awake} page reports") from error
+                    raise RuntimeError(f"{exe.name} {case} received {len(reports)} of {awake} page reports, exit={proc.poll()}") from error
                 if awake>5 and len(reports)==5:
                     subprocess.run([exe,*urls[5:awake]],env=env,timeout=20,check=True)
             if awake == 1:

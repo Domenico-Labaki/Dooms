@@ -1086,7 +1086,7 @@ impl Browser {
                 });
                 // Overlap the existing worker with the first controller. Keep
                 // internal pages and paused sites lazy. load() is idempotent.
-                if page_first && !adblock.is_inactive_on(&first_url) {
+                if cfg!(target_os = "linux") && page_first && !adblock.is_inactive_on(&first_url) {
                     adblock.load();
                 }
             },
@@ -3944,6 +3944,9 @@ impl Browser {
                 Source::Chrome => {
                     let first = !std::mem::replace(&mut self.chrome_ready, true);
                     self.chrome_dirty = true;
+                    if first && self.views.finish_chrome_start() {
+                        self.relayout();
+                    }
                     // The first New Tab asked for the address bar before there was one. Not when the
                     // person has gone to another window or program by now.
                     let on_new_tab = self.tabs.active_id().is_some_and(|id| !self.views.has_view(id));

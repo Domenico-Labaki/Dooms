@@ -329,6 +329,9 @@ pub struct Views {
     drawer_edge: RefCell<Option<platform::DrawerEdge>>,
     text_color: (u8, u8, u8),
     chrome_shown: bool,
+    // Keep WebView2 from compositing a blank full-window sidebar behind a
+    // starting website. The shell still loads immediately and sends Ready.
+    chrome_starting: bool,
     /// Whether the top bar covers the window with the New Tab page.
     shows_new_tab: bool,
     /// The engine was told to draw nothing, because the window is minimized.
@@ -568,6 +571,7 @@ impl Views {
         page_first: bool,
         window_created: impl FnOnce(WindowId),
     ) -> Result<Self, ViewError> {
+        let chrome_starting = cfg!(windows) && page_first;
         let bg_rgba = (theme_colors.bg.0, theme_colors.bg.1, theme_colors.bg.2, 255);
         let mut wb = WindowBuilder::new()
             .with_title(title)
@@ -637,6 +641,8 @@ impl Views {
                     &time_machine,
                 )
                     .with_bounds(chrome_rect(&window, layout))
+                    .with_visible(!chrome_starting)
+                    .with_focused(!chrome_starting)
                     .with_background_color(bg_rgba)
                     .with_devtools(cfg!(debug_assertions))
                     .with_hotkeys_zoom(false)
@@ -711,7 +717,8 @@ impl Views {
             floating_panel: Cell::default(),
             drawer_edge: RefCell::default(),
             text_color: WindowThemeColors::default().text,
-            chrome_shown: true,
+            chrome_shown: !chrome_starting,
+            chrome_starting,
             shows_new_tab: layout.expanded,
             resting: Resting::No,
             placed_in: None,
@@ -817,6 +824,10 @@ impl Views {
                 platform::run_at_start(&tab.view, change);
             }
         }
+    }
+
+    pub fn finish_chrome_start(&mut self) -> bool {
+        std::mem::take(&mut self.chrome_starting)
     }
 
     pub fn chrome(&self) -> &WebView {
@@ -1420,7 +1431,7 @@ impl Views {
         }
         place(&self.chrome, &self.chrome_bounds, chrome_rect(&self.window, layout));
         self.shows_new_tab = layout.expanded || layout.covered;
-        let show_chrome = layout.expanded || !layout.fullscreen;
+        let show_chrome = !self.chrome_starting && (layout.expanded || !layout.fullscreen);
         if self.chrome_shown != show_chrome && self.chrome.set_visible(show_chrome).is_ok() {
             self.chrome_shown = show_chrome;
         }

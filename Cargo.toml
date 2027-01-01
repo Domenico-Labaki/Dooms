@@ -41,6 +41,7 @@ base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 [build-dependencies]
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 # `O_NOFOLLOW` for files in the downloads folder (already in the tree).

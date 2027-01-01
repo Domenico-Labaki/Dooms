@@ -44,6 +44,11 @@ window.mb.update(s);
 if (window.mbNtp !== first) throw Error("New Tab initialized twice");
 });
 await page.waitForTimeout(300);
+if (combined) {
+  const icons = await page.locator("#axis-favorites img").evaluateAll(list =>
+    list.filter(i => i.src.startsWith("data:image/svg+xml;base64,") && i.naturalWidth).length);
+  assert.equal(icons, 4);
+}
 await page.screenshot({path:'target/axis-checks/chrome.png'});
 assert.equal(await page.locator("#axis-caption").count(),0);
 await page.evaluate(()=>{MB.meta.keys={"tab-1":"Ctrl+1","tab-2":"Ctrl+2","tab-3":"Ctrl+3","tab-4":"Ctrl+4","new-tab":"Ctrl+T","open-settings":"Ctrl+,","back":"Alt+Left","focus-address-bar":"Ctrl+L","open-downloads":"Ctrl+J","toggle-sidebar":"Ctrl+B","close-tab":"Ctrl+W","reload":"Ctrl+R"}});

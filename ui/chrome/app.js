@@ -223,7 +223,7 @@
         img.classList.add("ready");
       });
       img.addEventListener("error", function () { img.remove(); });
-      img.src = item.favicon;
+      img.src = MB.favoriteIcons?.[item.favicon] || item.favicon;
       iconEl.appendChild(img);
     }
   }
