@@ -97,7 +97,7 @@ impl Browser {
         if matches!(edit, Edit::Create { .. }) && self.queries.values().any(|q| matches!(q, QueryTarget::SpaceTransfer(..))) {
             return;
         }
-        if !cfg!(windows) && matches!(edit, Edit::Create { isolated: true, .. }) { return; }
+        if !crate::spaces::supports_isolation() && matches!(edit, Edit::Create { isolated: true, .. }) { return; }
         if !self.is_normal() || self.live.id != from {
             return;
         }

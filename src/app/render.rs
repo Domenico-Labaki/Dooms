@@ -291,7 +291,7 @@ impl Browser {
         };
         ChromeState {
             space_id: self.live.id,
-            supports_isolation: cfg!(windows),
+            supports_isolation: crate::spaces::supports_isolation(),
             space_bookmark_count: self.bookmarks.len(),
             media: if side && self.media_started { self.media_sources() } else { Vec::new() },
             spaces: if side { &self.config.spaces } else { &[] },

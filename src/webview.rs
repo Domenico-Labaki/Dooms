@@ -347,7 +347,7 @@ pub enum ViewError {
 impl std::fmt::Display for ViewError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ViewError::ProfileMismatch => write!(f, "WebView2 could not confirm the isolated profile folder"),
+            ViewError::ProfileMismatch => write!(f, "The web engine could not confirm the isolated profile"),
             ViewError::Window(e) => write!(f, "could not create the window: {e}"),
             ViewError::WebView(e) => write!(f, "could not create a web view: {e}"),
         }
@@ -655,7 +655,7 @@ impl Views {
                 }
             }
         };
-        #[cfg(target_os="windows")]
+        #[cfg(any(windows, target_os = "macos"))]
         if !is_private && std::env::var_os("AXIS_REQUIRE_SEPARATE_PROFILE").is_some()
             && !platform::owns_environment(&chrome,&paths.web_data_dir) {
             return Err(ViewError::ProfileMismatch);

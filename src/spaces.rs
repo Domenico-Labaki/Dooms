@@ -227,7 +227,14 @@ pub fn apply(spaces: &mut Vec<Space>, current: u32, edit: Edit) -> Option<u32> {
     Some(current)
 }
 
-/// WebView2 environments, OS single-instance routing and all Rust services
+pub(crate) fn supports_isolation() -> bool {
+    #[cfg(target_os = "macos")]
+    { objc2::available!(macos = 14.0) }
+    #[cfg(not(target_os = "macos"))]
+    { cfg!(any(windows, target_os = "linux")) }
+}
+
+/// Engine environments, OS single-instance routing and all Rust services
 /// belong to a process. Never fall back to the parent profile on failure.
 pub(crate) fn isolated_window(
     parent: &crate::config::Paths,
@@ -235,7 +242,7 @@ pub(crate) fn isolated_window(
     appearance: &crate::config::Appearance,
 ) -> std::io::Result<()> {
     use std::io::Write;
-    if !space.isolated || space.id < 2 || !cfg!(windows) {
+    if !space.isolated || space.id < 2 || !supports_isolation() {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
     let root = parent.data_dir.join("profiles").join(format!("space-{}", space.id));
@@ -251,7 +258,10 @@ pub(crate) fn isolated_window(
         file.write_all(&serde_json::to_vec(&cfg)?)?;
         file.sync_all()?;
     }
-    std::process::Command::new(std::env::current_exe()?)
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    #[cfg(target_os = "linux")]
+    command.env("XDG_DATA_HOME", root.join("xdg-data")).env("XDG_CACHE_HOME", root.join("xdg-cache"));
+    command
         .env(crate::config::Paths::PROFILE_DIR_ENV, root)
         .env("AXIS_REQUIRE_SEPARATE_PROFILE", "1")
         .env_remove("WEBVIEW2_USER_DATA_FOLDER")

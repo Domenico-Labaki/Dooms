@@ -446,7 +446,41 @@ pub fn apply_window_theme(window: &Window, colors: WindowThemeColors) {
 }
 
 pub fn configure_builder(builder: WebViewBuilder<'_>, options: EngineOptions) -> WebViewBuilder<'_> {
-    builder.with_incognito(options.is_private)
+    use wry::WebViewBuilderExtDarwin;
+    if options.is_private {
+        return builder.with_incognito(true);
+    }
+    // The same identifier must reach the shell, pages and overlay. Never
+    // change the default store of existing ordinary profiles on upgrade.
+    if let Some(id) = isolated_store() {
+        return builder.with_data_store_identifier(id);
+    }
+    builder
+}
+
+fn isolated_store() -> Option<[u8; 16]> {
+    use sha2::{Digest, Sha256};
+    std::env::var_os("AXIS_REQUIRE_SEPARATE_PROFILE")?;
+    let path = std::env::var_os(Paths::PROFILE_DIR_ENV)?;
+    let hash = Sha256::digest(path.as_encoded_bytes());
+    let mut id = [0; 16];
+    id.copy_from_slice(&hash[..16]);
+    id[6] = (id[6] & 15) | 0x80;
+    id[8] = (id[8] & 63) | 0x80;
+    Some(id)
+}
+
+pub fn owns_environment(view: &WebView, _expected: &std::path::Path) -> bool {
+    let Some(id) = isolated_store() else { return false };
+    if !objc2::available!(macos = 14.0) {
+        return false;
+    }
+    // SAFETY: the live controller and its configuration are accessed on the main thread.
+    unsafe {
+        let store = view.webview().configuration().websiteDataStore();
+        let uuid: Option<Retained<objc2_foundation::NSUUID>> = msg_send![&*store, identifier];
+        uuid.is_some_and(|uuid| uuid.as_bytes() == id)
+    }
 }
 
 pub fn relate_to_chrome<'a>(builder: WebViewBuilder<'a>, _chrome: &WebView) -> WebViewBuilder<'a> {

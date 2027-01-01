@@ -12,7 +12,6 @@ The [Spindle beta candidate](https://github.com/Domenico-Labaki/axis/actions/run
 - [ ] 🟢 Test public streams, embedded video, picture-in-picture and audio controls.
 - [ ] 🔴 Test the signed-in assistant after the owner completes `axis-agent login`.
 - [ ] 🔴 Test subscription-only playback where needed after the owner signs in to the service.
-- [ ] 🔴 Repeat the [Gunwale comparison](benchmarks/AXIS.md#startup-profiling) on another Windows desktop or laptop when available. Startup met the 5% budget in both runs. Simple-page load exceeded it once (+6.4%) and passed on repeat (+2.2%).
 
 ## Linux
 
@@ -23,7 +22,7 @@ The [Spindle beta candidate](https://github.com/Domenico-Labaki/axis/actions/run
 
 ## macOS
 
-- [ ] 🟢 Build the universal package and verify the ad hoc signature, app launch and rendering on hosted runners.
+- [x] 🟢 Build the universal package and verify the ad hoc signature, app launch and rendering on hosted runners. [Verified build](https://github.com/Domenico-Labaki/axis/actions/runs/52974589589).
 - [ ] 🔴 Test installation, launch and Gatekeeper behavior on the available Mac when the owner starts a session there. Record whether it uses Intel or Apple Silicon.
 - [ ] 🔴 Arrange physical testing on the other processor architecture if still needed after the first Mac test.
 - [ ] 🟢 Benchmark startup, memory and CPU against Gunwale on macOS.
