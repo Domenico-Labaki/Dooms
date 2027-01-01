@@ -323,6 +323,7 @@
     var key = JSON.stringify([next.spaceId, data, next.folders, next.bookmarksBar, next.favorites]);
     if (last === key) return;
     last = key;
+    var first = active === null;
     var changed = active !== next.spaceId;
     space = data.find(function (item) { return item.id === next.spaceId; }) || data[0];
     active = space.id;
@@ -330,7 +331,7 @@
     if (changed) {
       details("");
       selected = null;
-      position = space.scroll;
+      position = first && !space.scroll ? null : space.scroll;
       collapsed = false;
     }
     byId("axis-name").textContent = space.name;
@@ -358,7 +359,9 @@
       event.preventDefault();
       nav.scrollLeft += event.deltaY;
     };
-    revealCurrent();
+    // Avoid forcing layout halfway through the first shell render.
+    if (first) requestAnimationFrame(revealCurrent);
+    else revealCurrent();
     if (oldFocus && !changed) {
       var focused = byId("axis-saved").querySelector('[data-folder="' + Number(oldFocus) + '"]');
       if (focused) focused.focus({ preventScroll: true });

@@ -1031,6 +1031,7 @@
       revealActiveTab();
     }
     scheduleTitlebarMetrics();
+    if (state.newTab && !window.mbNtp) window.axisInitNewTab();
     if (window.mbNtp) {
       if (state.newTab) {
         window.mbNtp.render(state.newTab, state.activeId, state.searchDraft);

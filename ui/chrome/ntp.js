@@ -1,8 +1,9 @@
 // The New Tab page. The top bar draws it, so a new tab needs no view of its own. What a person
 // doesn't use isn't in the page either: the drawer, the form, the notes, the summary, a pattern and
 // the picture are made when they are first wanted.
-(function () {
+window.axisInitNewTab = function () {
   "use strict";
+  if (window.mbNtp) return;
 
   var MB = window.MB;
   var NT = MB.newTab;
@@ -929,4 +930,4 @@
       syncClock();
     },
   };
-})();
+};

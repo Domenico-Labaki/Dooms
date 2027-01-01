@@ -90,7 +90,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Page) as server, tempfile.TemporaryDire
     threading.Thread(target=server.serve_forever,daemon=True).start()
     results = dict(gunwale=[],axis=[])
     binaries = [Path(path) for path in sys.argv[1:]]
-    for i in range(5):
+    for i in range(12):
         for binary in binaries[::(-1 if i%2 else 1)]:
             sample = run(binary,Path(tmp)/f'{binary.name}{i}',f'{binary.name}{i}')
             results[binary.name].append(sample)

@@ -566,6 +566,7 @@ impl Views {
         filter_rules: NativeFilterFn,
         beside: Option<&Self>,
         page_first: bool,
+        window_created: impl FnOnce(WindowId),
     ) -> Result<Self, ViewError> {
         let bg_rgba = (theme_colors.bg.0, theme_colors.bg.1, theme_colors.bg.2, 255);
         let mut wb = WindowBuilder::new()
@@ -580,6 +581,7 @@ impl Views {
         }
         let window = wb.build(target).map_err(ViewError::Window)?;
         let window_id = window.id();
+        window_created(window_id);
         platform::apply_window_theme(&window, theme_colors);
         {
             let win_proxy = proxy.clone();

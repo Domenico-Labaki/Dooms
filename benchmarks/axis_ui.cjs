@@ -34,7 +34,14 @@ const folders=['Courses','Research','Resources'].map((name,i)=>({id:i+1,name}));
 const favorites=['Wikipedia','GitHub','YouTube','Hacker News'].map((title,i)=>({title,url:'https://example.org/'+i,favicon:'/assets/ql/'+['wikipedia','github','youtube','hackernews'][i]+'.svg'}));
 const ntp={prefs:{page:'custom',backgroundMode:'solid',showBrand:true,showSearch:true,showLinks:false},engines:[{name:'Google',engine:'google',on:true}],quickLinks:favorites};
 window.s={appearance,customWindowControls:true,chromeHeight:44,sidebarWidth:224,spaces,spaceId:1,tabs,activeId:3,groups:[{name:'Computer Networks',id:1,color:'gray'}],bookmarksBar,folders,favorites,newTab:ntp,downloads:{visible:true,active:0},url:'axis://newtab',security:'internal'};
-window.mb.update(s)
+// Start with a website, then exercise the first and subsequent New Tab renders.
+window.mb.update({...s,newTab:null,url:tabs[0].url,activeId:1,security:"secure"});
+if (window.mbNtp) throw Error("New Tab initialized on a website");
+window.mb.update(s);
+const first = window.mbNtp;
+if (!first || document.getElementById("ntp-query").hidden) throw Error("New Tab did not initialize");
+window.mb.update(s);
+if (window.mbNtp !== first) throw Error("New Tab initialized twice");
 });
 await page.waitForTimeout(300);
 await page.screenshot({path:'target/axis-checks/chrome.png'});

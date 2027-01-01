@@ -1052,10 +1052,11 @@ impl Browser {
         let switches = beside.map_or_else(|| config.engine_switches(), |b| b.engine_switches);
         // A restart for an update shows the window as it was.
         let maximized = session.restart && session.maximized;
-        // On WebView2 the first controller owns the environment for every tab.
-        // Create it first, but let a single starting web page begin navigation
-        // before the sidebar competes for the renderer. No waiting on the network.
-        let page_first = cfg!(windows) && beside.is_none() && launch_urls.len() <= 1 && is_web(&first_url);
+        // Create the shared engine first, then navigate the foreground tab before
+        // the shell. Neither navigation waits for the other to finish.
+        let starting_web = is_web(&first_url);
+        let page_first = cfg!(any(windows, target_os = "linux"))
+            && beside.is_none() && launch_urls.len() <= 1 && starting_web;
         let mut views = Views::new(
             target,
             proxy.clone(),
@@ -1078,16 +1079,21 @@ impl Browser {
             },
             beside.map(|b| &b.views),
             page_first,
+            |window| {
+                let proxy = proxy.clone();
+                adblock.on_loaded(move || {
+                    let _ = proxy.send_event(UserEvent::AdblockLoaded { window });
+                });
+                // Overlap the existing worker with the first controller. Keep
+                // internal pages and paused sites lazy. load() is idempotent.
+                if page_first && !adblock.is_inactive_on(&first_url) {
+                    adblock.load();
+                }
+            },
         )?;
         let windows = beside.map(|b| Rc::clone(&b.windows)).unwrap_or_default();
         let number = windows.borrow_mut().add();
         win_cell.set(Some(views.window_id()));
-        {
-            let (proxy, window) = (proxy.clone(), views.window_id());
-            adblock.on_loaded(move || {
-                let _ = proxy.send_event(UserEvent::AdblockLoaded { window });
-            });
-        }
         views.set_privacy_policy(request_policy(&config.privacy));
         views.set_remember_forms(config.autofill.remember_forms);
 
