@@ -99,5 +99,5 @@ With Playwright and Edge available, run `node benchmarks/axis_ui.cjs` for keyboa
 - Repeat measurements outside the limits. Idle and 50-tab private memory may rise at most 10%, ten awake tabs 5%, wake latency 10%, and idle CPU must stay within observed measurement noise.
 - Confirm awake Space switch below 100 ms, command bar below 50 ms and motion at 60 fps. Measure provider activity, workers, memory during a task and cleanup after stopping.
 - Exercise full profile isolation through the UI after sleep, restart, split view and account changes. Test crash recovery and the Codex path with a signed-in test account.
-- Check the installed and portable candidate binaries on a clean end-user Windows desktop, including missing WebView2 and taskbar identity. Leave in-app installation off until end-to-end verification and recovery pass.
-- Verify live streaming and site compatibility. Independent agent-controlled tabs, multi-step browser actions, in-app authenticated installation and a tested extension catalog are outstanding.
+- Check the installed and portable candidate binaries on a clean end-user Windows desktop, including missing WebView2 and taskbar identity. Qualify authenticated upgrades from a published earlier version before recommending them.
+- Verify live streaming and site compatibility. Independent agent-controlled tabs, multi-step browser actions, live update qualification and a tested extension catalog are outstanding.

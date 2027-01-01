@@ -4288,6 +4288,20 @@ impl Browser {
                     self.note_page_use(id);
                 }
             }
+            IpcMessage::MediaChanged { token } => {
+                #[cfg(target_os = "macos")]
+                if let Some(tab) = source_tab.filter(|&id| self.views.verify_tab_token(id, &token))
+                    && let Some(view) = self.views.view(tab)
+                {
+                    let (window, proxy) = (self.window_id(), self.proxy.clone());
+                    platform::query_playback(view, move |playing| {
+                        let signal = TabSignal::PlayingAudio(playing);
+                        let _ = proxy.send_event(UserEvent::Tab { window, tab, signal });
+                    });
+                }
+                #[cfg(not(target_os = "macos"))]
+                let _ = token;
+            }
             IpcMessage::PageTyped { token } => {
                 if let Some(id) = source_tab.filter(|&id| self.views.verify_tab_token(id, &token)) {
                     if let Some(tab) = self.tabs.get_mut(id) {

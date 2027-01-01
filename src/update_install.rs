@@ -267,9 +267,9 @@ fn file_ending(install: Install, os: &str, arch: &str) -> Option<&'static str> {
         (Install::Program, "windows", "x86_64") => "-windows-x64.exe",
         (Install::Program, "linux", "x86_64") => "-linux-x86_64",
         (Install::AppImage, "linux", "x86_64") => "-linux-x86_64.appimage",
+        (Install::AppImage, "linux", "aarch64") => "-linux-aarch64.appimage",
         (Install::Deb, "linux", "x86_64") => "_amd64.deb",
-        (Install::MacApp, "macos", "aarch64") => "-macos-arm64.zip",
-        (Install::MacApp, "macos", "x86_64") => "-macos-x86_64.zip",
+        (Install::MacApp, "macos", "aarch64" | "x86_64") => "-macos-universal.zip",
         (Install::MacDisk, "macos", "aarch64") => "-macos-arm64.dmg",
         (Install::MacDisk, "macos", "x86_64") => "-macos-x86_64.dmg",
         _ => return None,
@@ -378,14 +378,91 @@ fn owned_by_dpkg(exe: &Path) -> bool {
 // Download and check (while the browser is open)
 // ----------------------------------------------------------------------
 
+/// Only use an installed verifier at a fixed location. Never search the download directory or PATH.
+fn verifier() -> Option<&'static Path> {
+    #[cfg(windows)]
+    let paths = [r"C:\Program Files\GitHub CLI\gh.exe"];
+    #[cfg(not(windows))]
+    let paths = ["/usr/bin/gh", "/usr/local/bin/gh", "/opt/homebrew/bin/gh"];
+    paths.into_iter().map(Path::new).find(|p| p.is_file())
+}
+
+fn asset_name(install: Install, version: &str, arch: &str) -> Option<String> {
+    if version.len() > 80 || !version.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        || !updater::is_newer(env!("CARGO_PKG_VERSION"), version)
+    {
+        return None;
+    }
+    Some(match (install, arch) {
+        (Install::WindowsSetup { all_users: false }, "x86_64") => format!("axis-v{version}-windows-x64-setup.exe"),
+        (Install::AppImage, "x86_64" | "aarch64") => format!("Axis-v{version}-linux-{arch}.AppImage"),
+        (Install::MacApp, "x86_64" | "aarch64") => format!("Axis-v{version}-macos-universal.zip"),
+        _ => return None,
+    })
+}
+
+/// Bound the helper's wait even if the network disappears while Axis is closing.
+/// The only captured output is a single commit ID.
+fn run_verifier(command: &mut Command) -> Result<std::process::Output, Failure> {
+    let mut child = command.spawn().map_err(at("provenance"))?;
+    let deadline = Instant::now() + Duration::from_secs(45);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().map_err(at("provenance")),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Failure::new(InstallError::Timeout, "provenance", "verifier did not finish"));
+            }
+        }
+    }
+}
+
+/// Authenticate before any probe or extraction, and again after the handoff to the helper.
+fn authenticate(plan: &Plan, path: &Path) -> Result<(), Failure> {
+    let reject = || Failure::new(InstallError::Mismatch, "provenance", "could not verify Axis release attestation");
+    let name = asset_name(plan.install, &plan.version, std::env::consts::ARCH).ok_or_else(reject)?;
+    if path.file_name().and_then(|s| s.to_str()) != Some(&name) || !path.is_absolute()
+        || !fs::symlink_metadata(path).is_ok_and(|f| f.is_file())
+    {
+        return Err(reject());
+    }
+    let gh = verifier().ok_or_else(reject)?;
+    let repo = format!("{}/{}", branding::REPO_OWNER, branding::REPO_NAME);
+    let invoke = || {
+        let mut cmd = Command::new(gh);
+        cmd.env("GH_HOST", "github.com").env("GH_PROMPT_DISABLED", "1")
+            .env("GH_NO_UPDATE_NOTIFIER", "1").stdin(Stdio::null()).stderr(Stdio::null());
+        system::quiet(&mut cmd);
+        cmd
+    };
+    let reference = format!("repos/{repo}/commits/refs/tags/v{}", plan.version);
+    let output = run_verifier(invoke().args(["api", &reference, "--jq", ".sha"]).stdout(Stdio::piped()))?;
+    let sha = std::str::from_utf8(&output.stdout).unwrap_or_default().trim();
+    if !output.status.success() || sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(reject());
+    }
+    let signer = format!("{repo}/.github/workflows/release.yml");
+    let status = run_verifier(invoke().args(["attestation", "verify"]).arg(path)
+        .args(["--repo", &repo, "--source-digest", sha, "--source-ref", "refs/heads/axis/beta",
+               "--signer-workflow", &signer, "--deny-self-hosted-runners"])
+        .stdout(Stdio::null()))?.status;
+    if !status.success() {
+        return Err(reject());
+    }
+    verify(path, &plan.sha256)
+}
+
 /// Whether this copy can update itself. When not, the page offers the release page instead. The helper
 /// reads only the profile that the system names ([`crate::config::Paths::of_the_updater`]).
 pub fn supported() -> bool {
     let known_profile = crate::config::Paths::resolve().is_some_and(|paths| {
         crate::config::Paths::of_the_updater().is_some_and(|own| own.data_dir == paths.data_dir)
     });
-    branding::VERIFIED_INSTALLS && known_profile && detect().is_ok_and(|(install, _)| {
-        file_ending(install, std::env::consts::OS, std::env::consts::ARCH).is_some()
+    branding::VERIFIED_INSTALLS && known_profile && verifier().is_some() && detect().is_ok_and(|(install, _)| {
+        matches!(install, Install::WindowsSetup { all_users: false } | Install::MacApp | Install::AppImage)
+            && file_ending(install, std::env::consts::OS, std::env::consts::ARCH).is_some()
     })
 }
 
@@ -593,6 +670,7 @@ fn hold(path: &Path, expected: &str) -> Result<File, Failure> {
 /// Everything that can be done, or can fail, before the browser has to close.
 fn finish_preparing(mut plan: Plan, dir: &Path, report: &impl Fn(Step)) -> Result<Step, Failure> {
     let payload = plan.payload.clone().ok_or_else(|| Failure::new(InstallError::Failed, "plan", "no file"))?;
+    authenticate(&plan, &payload)?;
     if cfg!(unix) {
         // First of all: a package manager replaces the program this copy is made from.
         let helper = helper_path(dir).map_err(at("helper"))?;
@@ -924,7 +1002,11 @@ pub fn run_helper(plan_path: &Path, program: &Path, data_dir: &Path) {
         plan.install = installed.unwrap_or(plan.install);
         plan.urls.clear();
     }
-    match checked.and_then(|()| apply(&plan, dir)) {
+    match checked.and_then(|()| {
+        let payload = plan.payload.as_deref().ok_or_else(|| Failure::new(InstallError::Mismatch, "plan", "no asset"))?;
+        authenticate(&plan, payload)?;
+        apply(&plan, dir)
+    }) {
         Ok(()) => {
             let _ = fs::remove_file(failure_file);
             log(dir, format_args!("{} is in place", plan.version));
@@ -1097,6 +1179,11 @@ fn roll_back_setup(setup: &Path, all_users: bool, target: &Path, old: &Path, dir
             code => Err(io::Error::other(format!("the installer answered {code}"))),
         })
     } else {
+        let agent = target.with_file_name("axis-agent.exe");
+        let previous = target.with_file_name("axis-agent.exe.old");
+        if previous.is_file() && let Err(e) = retry(|| fs::rename(&previous, &agent)) {
+            log(dir, format_args!("agent restore failed: {e}"));
+        }
         retry(|| remove_any(target)).and_then(|()| retry(|| fs::rename(old, target))).inspect(|()| {
             if let Err(e) = uninstaller::list_version(branding::APP_VERSION) {
                 log(dir, format_args!("Windows still lists the other version: {e}"));
@@ -1225,7 +1312,7 @@ mod tests {
     const NAMES: [&str; 11] = [
         "Axis-v1.0.0-beta.4-linux-x86_64.AppImage",
         "Axis-v1.0.0-beta.4-macos-arm64.dmg",
-        "Axis-v1.0.0-beta.4-macos-arm64.zip",
+        "Axis-v1.0.0-beta.4-macos-universal.zip",
         "Axis-v1.0.0-beta.4-macos-x86_64.dmg",
         "Axis-v1.0.0-beta.4-macos-x86_64.zip",
         "axis-v1.0.0-beta.4-linux-x86_64",
@@ -1245,6 +1332,18 @@ mod tests {
     }
 
     #[test]
+    fn only_published_self_replaceable_assets_are_eligible() {
+        let setup = Install::WindowsSetup { all_users: false };
+        assert_eq!(asset_name(setup, "2.0.0", "x86_64").as_deref(), Some("axis-v2.0.0-windows-x64-setup.exe"));
+        assert!(asset_name(setup, "1.0.0/../../x", "x86_64").is_none());
+        assert!(asset_name(setup, "0.0.1", "x86_64").is_none());
+        assert!(asset_name(Install::Program, "2.0.0", "x86_64").is_none());
+        assert!(asset_name(Install::WindowsSetup { all_users: true }, "2.0.0", "x86_64").is_none());
+        assert_eq!(asset_name(Install::MacApp, "2.0.0", "aarch64"), asset_name(Install::MacApp, "2.0.0", "x86_64"));
+        assert_eq!(asset_name(Install::AppImage, "2.0.0", "aarch64").as_deref(), Some("Axis-v2.0.0-linux-aarch64.AppImage"));
+    }
+
+    #[test]
     fn each_system_gets_its_file() {
         let list = sums(&NAMES);
         let user = Install::WindowsSetup { all_users: false };
@@ -1257,7 +1356,7 @@ mod tests {
             (Install::AppImage, "linux", "x86_64", NAMES[0]),
             (Install::Deb, "linux", "x86_64", NAMES[10]),
             (Install::MacApp, "macos", "aarch64", NAMES[2]),
-            (Install::MacApp, "macos", "x86_64", NAMES[4]),
+            (Install::MacApp, "macos", "x86_64", NAMES[2]),
             (Install::MacDisk, "macos", "aarch64", NAMES[1]),
             (Install::MacDisk, "macos", "x86_64", NAMES[3]),
         ] {

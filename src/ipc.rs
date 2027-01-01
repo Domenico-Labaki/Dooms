@@ -645,6 +645,10 @@ pub enum IpcMessage {
     PageTyped {
         token: String,
     },
+    /// A hint to query WebKit. Pages cannot supply the resulting state.
+    MediaChanged {
+        token: String,
+    },
     /// The person clicked in the page with the middle button or with Ctrl: the engine asks for the
     /// tab of the link next (any tab, with its token).
     LinkClicked {
@@ -967,7 +971,7 @@ impl IpcMessage {
                 | Self::PageDrawn { .. }
                 // Counts once its token is checked.
                 | Self::PageUsed { .. }
-                | Self::PageTyped { .. }
+                | Self::PageTyped { .. } | Self::MediaChanged { .. }
                 | Self::NewTabShown { .. }
                 | Self::TabHover { .. }
                 | Self::TabHoverEnd
@@ -1110,7 +1114,7 @@ impl IpcMessage {
             | Self::Shortcut { .. }
             | Self::PageDrawn { .. }
             | Self::PageUsed { .. }
-            | Self::PageTyped { .. }
+            | Self::PageTyped { .. } | Self::MediaChanged { .. }
             | Self::NewTabShown { .. }
             | Self::FocusPage => true,
 
@@ -1238,7 +1242,7 @@ pub fn authorize(cap: Capability, body: &str, tab_token: Option<&str>) -> Result
             IpcMessage::LoginEvent { token, .. }
             | IpcMessage::PageDrawn { token }
             | IpcMessage::PageUsed { token }
-            | IpcMessage::PageTyped { token }
+            | IpcMessage::PageTyped { token } | IpcMessage::MediaChanged { token }
             | IpcMessage::LinkClicked { token, .. } => Some(token.as_str()),
             _ => return Err(Denied::NotAllowed),
         };
@@ -1266,7 +1270,7 @@ pub fn is_allowed(cap: Capability, msg: &IpcMessage) -> bool {
     if let M::TimeMachine { ask, .. } = msg {
         return ask.is_allowed(cap);
     }
-    if matches!(msg, M::PageDrawn { .. } | M::PageUsed { .. } | M::PageTyped { .. } | M::LinkClicked { .. }) {
+    if matches!(msg, M::PageDrawn { .. } | M::PageUsed { .. } | M::PageTyped { .. } | M::MediaChanged { .. } | M::LinkClicked { .. }) {
         return !matches!(cap, Capability::Chrome | Capability::Overlay);
     }
     // The program sees the keys before a page does (`crate::keys`). Only Escape comes from there.

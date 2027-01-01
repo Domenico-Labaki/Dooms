@@ -11,8 +11,8 @@
 //! * **Private windows**: `with_incognito(true)` uses a non-persistent
 //!   `WKWebsiteDataStore`.
 //! * **Page menu**: WebKit's own, plus "Copy image address", which only its GTK port has.
-//! * Popups open as tabs and downloads use wry's portable handlers; mute and
-//!   audio state need private WebKit API and are not available.
+//! * Popups open as tabs and downloads use wry's portable handlers; media events
+//!   trigger a native playback query. Mute affects the selected media element.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -523,6 +523,16 @@ pub fn take_picture(view: &WebView, sharp: bool, done: PictureDone) {
     });
     // SAFETY: a live view, on the main thread; the engine copies the block.
     unsafe { view.webview().takeSnapshotWithConfiguration_completionHandler(small.as_deref(), &block) };
+}
+
+/// Event driven, so idle tabs require no polling. WebKit reports playback even for muted video.
+pub fn query_playback(view: &WebView, done: impl Fn(bool) + 'static) {
+    if objc2::available!(macos = 12.0) {
+        // WKMediaPlaybackStatePlaying is NSInteger 1. WebKit copies the completion block.
+        let reply = RcBlock::new(move |state: isize| done(state == 1));
+        // SAFETY: main-thread WKWebView and the public macOS 12 selector with its NSInteger block.
+        let _: () = unsafe { msg_send![&*view.webview(), requestMediaPlaybackStateWithCompletionHandler: &*reply] };
+    }
 }
 
 /// Run a script that only reads, in a world of its own.
@@ -1341,7 +1351,10 @@ impl Engine {
         }
     }
 
-    pub fn set_muted(&self, _view: &WebView, _muted: bool) {}
+    pub fn set_muted(&self, view: &WebView, muted: bool) {
+        let action = if muted { "\"mute\"" } else { "\"unmute\"" };
+        let _ = view.evaluate_script(&include_str!("../app/media.js").replace("/*ACTION*/", action));
+    }
 
     /// Not through `wry`, which clears everything since the first day and doesn't wait for the end.
     pub fn clear_data(&self, chrome: &WebView, kinds: ClearKinds, done: Box<dyn FnOnce(bool) + Send>) {

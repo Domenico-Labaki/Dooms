@@ -7,7 +7,7 @@
 - **Spaces** — Switch between classes and projects with the icons at the foot of the sidebar.
 - **Bookmarks** — Drag tabs into folders and move bookmarks back to the root.
 - **Assistant** — Compare text from two selected tabs. Review the exact excerpts before sharing them once.
-- **Identity** — On Windows, create a Space with an isolated profile to open it in a separate window.
+- **Identity** — Create a Space with an isolated profile to open it in a separate window.
 
 ![Spindle](https://raw.githubusercontent.com/Domenico-Labaki/axis/axis/beta/assets/icons/axis-128.png)
 
@@ -17,9 +17,15 @@
 - **Linux** · Choose the AppImage or .deb for x86_64 (amd64) or ARM64 (aarch64). Built on Ubuntu 24.04 with WebKitGTK 4.1.
 - **macOS** · Drag Axis from the universal DMG or ZIP to Applications. Supports Intel and Apple Silicon. The app is ad hoc signed and unnotarized. macOS may block launch.
 
+## Installation and verification
+
+[Verify the checksums and build provenance](https://github.com/Domenico-Labaki/axis/blob/axis/beta/benchmarks/AXIS.md#verify-the-github-packages) before installation. On Linux, run `chmod +x Axis-*.AppImage` on your chosen download or install its matching Debian package with `sudo apt install ./axis-*.deb`. Windows may show an unknown publisher warning. No paid platform signing is included.
+
+![Axis sidebar and assistant](https://raw.githubusercontent.com/Domenico-Labaki/axis/axis/beta/assets/axis-windows.png)
+
 ## Known limitations
 
-Use a test profile and back up your data. Media controls load on demand and depend on site and engine support. Isolated Space windows are Windows-only. The optional external agent bridge supports one-time text selection. Install updates manually. Full Chrome Web Store compatibility is outside this beta.
+Use a test profile and back up your data. Media controls load on demand and depend on site and engine support. Linux and macOS isolation are experimental. Mac isolation requires macOS 14 or newer. The optional external agent bridge supports one-time text selection. Prefer manual updates during beta. Experimental one-click updates require an authenticated GitHub CLI and a supported writable installation. Full Chrome Web Store compatibility is outside this beta.
 
 Built on [Gunwale](https://github.com/Hansolox80/gunwale) under the MIT license.
 

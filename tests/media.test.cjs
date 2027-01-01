@@ -5,10 +5,10 @@ const vm = require("node:vm");
 const { readFileSync } = require("node:fs");
 const script = readFileSync(require.resolve("../src/app/media.js"), "utf8");
 
-function player(elements, command = "status", metadata = null) {
+function player(elements, command = "status", metadata = null, pip = true) {
   const navigator = { mediaSession: { metadata } };
   const document = {
-    pictureInPictureEnabled: true, defaultView: { navigator },
+    pictureInPictureEnabled: pip, defaultView: { navigator },
     querySelectorAll: selector => selector === "iframe" ? [] : elements,
     images: []
   };
@@ -51,4 +51,16 @@ test("a music stream in a video element stays audio and cannot send remote artwo
   assert.equal(data.video, false);
   assert.equal(data.title, "Track");
   assert.equal(data.artwork, "");
+});
+
+test("WebKit presentation mode, mute and site restrictions", () => {
+  const v = element("VIDEO");
+  v.webkitSupportsPresentationMode = mode => mode === "picture-in-picture";
+  v.webkitSetPresentationMode = mode => { v.webkitPresentationMode = mode; };
+  assert.equal(player([v], "picture", null, false).floating, true);
+  assert.equal(player([v], "picture", null, false).floating, false);
+  v.disablePictureInPicture = true;
+  assert.equal(player([v], "picture", null, false).picture, false);
+  assert.equal(player([v], "mute").volume, 0);
+  assert.equal(player([v], "unmute").volume, 1);
 });

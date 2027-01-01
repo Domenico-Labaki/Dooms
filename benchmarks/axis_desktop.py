@@ -25,11 +25,12 @@ if not desk:raise c.WinError(c.get_last_error())
 startup=Startup(c.sizeof(Startup))
 startup.desktop=name
 info=Info()
-if len(sys.argv) < 3 or sys.argv[1] not in ("privacy", "bench"):
-    raise SystemExit("Usage: python benchmarks/axis_desktop.py privacy path/to/axis.exe | bench gunwale.exe axis.exe [options]")
+if len(sys.argv) < 3 or sys.argv[1] not in ("privacy", "bench", "smoke"):
+    raise SystemExit("Usage: python benchmarks/axis_desktop.py privacy|smoke path/to/axis.exe | bench gunwale.exe axis.exe [options]")
 kind = sys.argv[1]
 name_of_test = "axis_windows.py" if kind == "bench" else "axis_privacy.py"
-args = [sys.executable, str(Path(__file__).with_name(name_of_test)), *sys.argv[2:]]
+if kind == "smoke":name_of_test = "axis_smoke.cjs"
+args = [shutil.which("node") if kind == "smoke" else sys.executable, str(Path(__file__).with_name(name_of_test)), *sys.argv[2:]]
 Path("target/axis-checks").mkdir(parents=True, exist_ok=True)
 import msvcrt
 with open("target/axis-checks/"+kind+"-desktop.log","wb") as log,open(os.devnull,"rb") as nul:

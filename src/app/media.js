@@ -43,13 +43,22 @@
   data.rank = score(m);
   data.video = video(m);
   if (!data.video && action === "status") data.artwork = cover();
-  const picture = data.video && doc.pictureInPictureEnabled && !m.disablePictureInPicture;
+  let webkit = false;
+  try {
+    webkit = data.video && !doc.pictureInPictureEnabled &&
+      !!m.webkitSupportsPresentationMode?.("picture-in-picture");
+  } catch (_) {}
+  const picture = data.video && !!(doc.pictureInPictureEnabled || webkit) && !m.disablePictureInPicture;
+  const floating = () => doc.pictureInPictureElement === m || m.webkitPresentationMode === "picture-in-picture";
   try {
     if (action === "toggle") {
       if (m.paused || m.ended) m.play().catch(() => {});
       else m.pause();
     } else if (action === "picture" && picture) {
-      (doc.pictureInPictureElement ? doc.exitPictureInPicture() : m.requestPictureInPicture()).catch(() => {});
+      if (webkit) m.webkitSetPresentationMode(floating() ? "inline" : "picture-in-picture");
+      else (doc.pictureInPictureElement ? doc.exitPictureInPicture() : m.requestPictureInPicture()).catch(() => {});
+    } else if (action === "mute" || action === "unmute") {
+      m.muted = action === "mute";
     } else if (Number.isFinite(action.seek) && Number.isFinite(m.duration)) {
       m.currentTime = Math.max(0, Math.min(m.duration, action.seek));
     } else if (Number.isFinite(action.volume)) {
@@ -61,6 +70,6 @@
   } catch (_) {}
   return JSON.stringify(Object.assign(data, {
     available: true, paused: m.paused || m.ended, time: m.currentTime, duration: m.duration,
-    volume: m.muted ? 0 : m.volume, rate: m.playbackRate, picture, floating: !!doc.pictureInPictureElement
+    volume: m.muted ? 0 : m.volume, rate: m.playbackRate, picture, floating: floating()
   }));
 })(/*ACTION*/)

@@ -29,7 +29,7 @@ Axis uses the system web engine to keep downloads small. Each platform needs its
 3. Open **Space details** at the bottom to change the accent, icon or name. Expand bookmark folders in place. Use the folder icon control to choose another symbol.
 4. Press **Ctrl+L** for the command bar. Use `@ask` followed by a question to prepare an assistant draft. The browser works without an agent.
 
-Shared Spaces use the same sign-ins, history and site storage. On Windows, for separate site data, choose isolation when creating a Space. It opens in a separate window with its own Axis and WebView2 data directories. Downloaded files remain wherever you save them. Isolation is a profile boundary within your Windows account. It still needs full multi-profile testing.
+Shared Spaces use the same sign-ins, history and site storage. Choose isolation at Space creation for a separate window and profile. Windows uses WebView2 data folders, Linux uses separate WebKitGTK and XDG directories, and macOS 14+ uses named WebKit stores. Linux and macOS isolation are experimental pending native verification. Files you download remain on disk.
 
 [See the same build with the assistant closed](assets/axis-new-tab.png)
 
@@ -77,7 +77,7 @@ flowchart TB
   S --> DB["Profile storage<br/>SQLite · sessions · preferences"]
   T --> WV["System web views via Wry<br/>WebKitGTK · WebView2 · WKWebView"]
   WV --> F["Native request filtering"]
-  S --> I["Isolated profile window<br/>Currently implemented on Windows"]
+  S --> I["Isolated profile window<br/>Separate engine store"]
   IPC --> A["Task and source checks"]
   A --> R["Public text reader"]
   A --> P["Excerpt preview and one-time approval"]
@@ -98,7 +98,7 @@ $env:MB_KEEP_CLIPBOARD = "1"
 cargo test --locked --test engine
 ```
 
-See the [Windows measurements and release gates](benchmarks/AXIS.md) and [candidate notes](packaging/release-notes.md). Automatic checks point at [Axis releases](https://github.com/Domenico-Labaki/axis/releases). In-app installation stays disabled while authenticated update verification and rollback are unqualified.
+See the [Windows measurements and release gates](benchmarks/AXIS.md) and [candidate notes](packaging/release-notes.md). Automatic checks point at [Axis releases](https://github.com/Domenico-Labaki/axis/releases). One-click installation is experimental for per-user Windows installs, writable AppImages and writable Mac app bundles. It requires a signed-in [GitHub CLI](https://cli.github.com/) with attestation support in its standard location. Axis verifies SHA-256 and the GitHub build attestation against the release tag, beta branch and candidate workflow before preparing and applying an update. Verification failure stops installation. For portable ZIPs, system installs, Debian packages or machines without the verifier, download and verify the package manually. Keep a profile backup. Live upgrades remain unqualified.
 
 The [desktop candidate workflow](https://github.com/Domenico-Labaki/axis/actions/workflows/release.yml) builds eight packages and SHA256SUMS.txt. Follow the [verification instructions](benchmarks/AXIS.md#verify-the-github-packages) for Windows, or add `-All` with all eight packages present. Local builds have different hashes. Windows may warn about unknown publishers on unsigned builds.
 

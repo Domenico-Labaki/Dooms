@@ -112,8 +112,8 @@ pub fn internal_url(host: &str) -> String {
 }
 
 /// A checksum served beside the payload cannot authenticate its publisher.
-/// Keep every executable path closed until release trust has been provisioned.
-pub const VERIFIED_INSTALLS: bool = false;
+/// Installation requires both a checksum and GitHub build provenance.
+pub const VERIFIED_INSTALLS: bool = true;
 
 #[cfg(test)]
 mod tests {

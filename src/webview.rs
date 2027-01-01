@@ -502,6 +502,14 @@ fn shortcut_script(token: &str, used_until: u64) -> String {
 
 /// The parts of [`shortcut_script`] share one closure, and so their names.
 fn page_script(token: &str, clicks: &str, drawn: &str, used: &str) -> String {
+    let media = if cfg!(target_os = "macos") {
+        r#"for (const type of ["playing","pause","ended","emptied"]) {
+    window.addEventListener(type, function(e) {
+      if (e.isTrusted && e.target instanceof HTMLMediaElement)
+        send('{"cmd":"mediaChanged","token":"' + TOKEN + '"}');
+    }, true);
+  }"#
+    } else { "" };
     format!(
         r#"(function () {{
   "use strict";
@@ -517,6 +525,7 @@ fn page_script(token: &str, clicks: &str, drawn: &str, used: &str) -> String {
     }}
   }} catch (_) {{}}
   if (!send) return;
+  {media}
   var typed = false;
   function writes(e) {{
     var t = e.composedPath()[0], key = e.key || "";
