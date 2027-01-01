@@ -1,7 +1,7 @@
 """Run on a dedicated, disposable Linux or macOS desktop. Fresh profiles per pair."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import json, os, queue, signal, statistics, subprocess, sys, tempfile, threading, time
+import json, os, queue, statistics, subprocess, sys, tempfile, threading, time
 import psutil
 
 reports = queue.Queue()
@@ -18,6 +18,11 @@ class Page(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'text/html')
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
+        if self.path == '/media':
+            script = Path('src/app/media.js').read_text(encoding='utf-8').replace('/*ACTION*/', 'action')
+            html = Path(__file__).with_name('webkit_media.html').read_text(encoding='utf-8')
+            self.wfile.write(html.replace('__AXIS_MEDIA__', script).encode())
+            return
         self.wfile.write(b"""<!doctype html><title>Measurement</title>Test article
 <script>
 const key=location.pathname.slice(1);
@@ -53,6 +58,11 @@ def run(binary, folder, key, expected='empty', isolated=False):
     try:
         report = reports.get(timeout=45)
         ms = (time.monotonic()-start)*1000
+        if key == 'media':
+            if not report.startswith('media,pass,'):
+                raise AssertionError(report)
+            print('PASS playback and controls. PiP result', report.split(',')[-1], flush=True)
+            return
         if report != ','.join([key,expected,expected]):
             raise AssertionError((report, expected))
         root = psutil.Process(child.pid)
@@ -92,4 +102,5 @@ with ThreadingHTTPServer(('127.0.0.1',0),Page) as server, tempfile.TemporaryDire
         run(binaries[1],Path(tmp)/f'isolated{n}','boundary',isolated=True)
     run(binaries[1],Path(tmp)/'isolated1','boundary','seen',True)
     print('PASS persistent cookie and local storage separation')
+    run(binaries[1], Path(tmp)/'media', 'media')
     server.shutdown()

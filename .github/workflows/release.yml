@@ -107,6 +107,7 @@ jobs:
         with:
           name: axis-windows-x64
           path: dist/*
+          retention-days: 7
           if-no-files-found: error
 
   linux:
@@ -143,10 +144,22 @@ jobs:
           sudo apt-get install -y ./dist/*.deb
           bash packaging/linux/check_desktop.sh
           dbus-run-session -- xvfb-run -a python3 packaging/linux/smoke.py squashfs-root/AppRun /usr/bin/axis
+      - name: Verify installed package and AppImage on Debian 13
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/linux:/checks:ro" debian:13-slim bash -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/*.deb python3 xvfb xauth dbus-x11 desktop-file-utils xdg-utils
+            cd /tmp
+            /dist/*.AppImage --appimage-extract >/dev/null
+            bash /checks/check_desktop.sh
+            useradd -m tester
+            runuser -u tester -- dbus-run-session -- xvfb-run -a python3 /checks/smoke.py squashfs-root/AppRun /usr/bin/axis
+          '
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: axis-linux-${{ matrix.arch }}
           path: dist/*
+          retention-days: 7
           if-no-files-found: error
 
   macos:
@@ -181,6 +194,7 @@ jobs:
           path: |
             dist/*.dmg
             dist/*.zip
+          retention-days: 7
           if-no-files-found: error
 
   provenance:
@@ -211,4 +225,5 @@ jobs:
         with:
           name: axis-attested-candidate
           path: release/*
+          retention-days: 7
           if-no-files-found: error

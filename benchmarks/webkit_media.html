@@ -1,0 +1,32 @@
+<!doctype html><title>Axis WebKit media test</title>
+<canvas width="384" height="216"></canvas>
+<video playsinline muted width="384"></video>
+<script>
+const send = result => fetch("/report?media," + result);
+(async () => {
+  const canvas = document.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  let n = 0;
+  const tick = setInterval(() => {
+    ctx.fillStyle = n++ % 2 ? "black" : "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }, 100);
+  const video = document.querySelector("video");
+  video.srcObject = canvas.captureStream(10);
+  await video.play();
+  await new Promise(resolve => setTimeout(resolve, 800));
+  const control = action => JSON.parse(__AXIS_MEDIA__);
+  const state = control("status");
+  if (!state.video || state.paused || video.currentTime <= 0) throw Error("video");
+  control("toggle");
+  if (!video.paused) throw Error("pause");
+  control("toggle");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  if (video.paused) throw Error("resume");
+  if (state.picture) control("picture");
+  await new Promise(resolve => setTimeout(resolve, 800));
+  const result = control("status").floating ? "entered" : state.picture ? "gesture-required" : "unsupported";
+  clearInterval(tick);
+  send("pass," + result);
+})().catch(e => send("fail," + e.name + "-" + e.message));
+</script>
