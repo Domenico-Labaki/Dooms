@@ -93,6 +93,10 @@ Object.assign(Element.prototype, {
     c.parentNode = this;
     return c;
   },
+  replaceWith: function (child) {
+    if (this.parentNode) this.parentNode.insertBefore(child, this);
+    this.remove();
+  },
   replaceChildren: function () { this.children = []; this.append.apply(this, arguments); },
   insertAdjacentElement: function (where, el) { ids[el.id] = el; return el; },
   remove: function () {
@@ -200,6 +204,12 @@ Object.assign(document, {
   execCommand: function (name, ui, text) { insert(document.activeElement, text); return true; },
 });
 document.activeElement = document.body;
+
+// Keep the landscape inert until the first New Tab render.
+var landscape = ids["axis-landscape"] = new Element("template", "axis-landscape");
+landscape.content = document.createDocumentFragment();
+landscape.content.appendChild(new Element("svg", "axis-hills"));
+document.getElementById("ntp").appendChild(landscape);
 
 window.setTimeout = function (fn, ms) { timers.push({ id: timers.length + 1, at: now + (ms || 0), fn: fn }); return timers.length; };
 window.clearTimeout = function (id) { if (id && timers[id - 1]) timers[id - 1].fn = null; };
