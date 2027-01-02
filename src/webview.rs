@@ -568,10 +568,10 @@ impl Views {
         downloads: DownloadHooks,
         filter_rules: NativeFilterFn,
         beside: Option<&Self>,
-        page_first: bool,
+        single_web_start: bool,
         window_created: impl FnOnce(WindowId),
     ) -> Result<Self, ViewError> {
-        let chrome_starting = cfg!(windows) && page_first;
+        let chrome_starting = cfg!(windows) && single_web_start;
         let bg_rgba = (theme_colors.bg.0, theme_colors.bg.1, theme_colors.bg.2, 255);
         let mut wb = WindowBuilder::new()
             .with_title(title)
@@ -636,6 +636,7 @@ impl Views {
                     Arc::clone(&language),
                     Arc::clone(&wallpaper),
                     register,
+                    cfg!(windows) && single_web_start,
                     &favicons,
                     &storage,
                     &time_machine,
@@ -658,7 +659,11 @@ impl Views {
                     // The top bar never navigates anywhere else.
                     .with_navigation_handler(|url| protocol::page_of(&url) == Some(InternalPage::Chrome))
                     .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
-                let builder = if page_first { builder } else { builder.with_url(InternalPage::Chrome.load_url()) };
+                let builder = if cfg!(target_os = "linux") && single_web_start {
+                    builder
+                } else {
+                    builder.with_url(InternalPage::Chrome.load_url())
+                };
                 let mut builder = platform::configure_builder(builder, options);
                 if let Some(other) = beside {
                     builder = platform::share_engine(builder, &other.chrome);
@@ -956,6 +961,7 @@ impl Views {
             Arc::clone(&self.language),
             Arc::clone(&self.wallpaper),
             register,
+            false,
             &self.favicons,
             &self.storage,
             &self.time_machine,
@@ -1632,6 +1638,7 @@ impl Views {
             Arc::clone(&self.language),
             Arc::clone(&self.wallpaper),
             register,
+            false,
             &self.favicons,
             &self.storage,
             &self.time_machine,
@@ -1771,11 +1778,13 @@ impl Views {
 /// (WebKitGTK registers schemes per context; other engines per view).
 /// Favicons are served from memory or read from the database, and the New Tab
 /// picture from its file, on the storage thread: the UI thread never waits for disk.
+#[allow(clippy::too_many_arguments)]
 fn with_protocol<'a>(
     builder: WebViewBuilder<'a>,
     language: Arc<RwLock<String>>,
     wallpaper: WallpaperSlot,
     register: bool,
+    prepare_shell: bool,
     favicons: &SharedFavicons,
     storage: &StorageHandle,
     time_machine: &Option<Handle>,
@@ -1786,8 +1795,19 @@ fn with_protocol<'a>(
     let favicons = favicons.clone();
     let storage = storage.clone();
     let time_machine = time_machine.clone();
+    let prepared = prepare_shell.then(|| {
+        let lang = language.read().map(|g| g.clone()).unwrap_or_else(|_| "en".to_string());
+        protocol::prepare_shell(lang)
+    });
     builder.with_asynchronous_custom_protocol(PROTOCOL_SCHEME.to_string(), move |_id, request, responder| {
         let uri = request.uri().to_string();
+        if let Some(ready) = &prepared
+            && let Ok(lang) = language.read()
+            && let Some(response) = ready(&uri, &lang)
+        {
+            responder.respond(response);
+            return;
+        }
         if let Some(key) = protocol::favicon_key_of(&uri) {
             let hit = favicons.lock().ok().and_then(|mut c| c.get(&key));
             match hit {

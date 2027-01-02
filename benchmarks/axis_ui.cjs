@@ -36,11 +36,12 @@ const ntp={prefs:{page:'custom',backgroundMode:'solid',showBrand:true,showSearch
 window.s={appearance,customWindowControls:true,chromeHeight:44,sidebarWidth:224,spaces,spaceId:1,tabs,activeId:3,groups:[{name:'Computer Networks',id:1,color:'gray'}],bookmarksBar,folders,favorites,newTab:ntp,downloads:{visible:true,active:0},url:'axis://newtab',security:'internal'};
 // Start with a website, then exercise the first and subsequent New Tab renders.
 window.mb.update({...s,newTab:null,url:tabs[0].url,activeId:1,security:"secure"});
-if (window.mbNtp) throw Error("New Tab initialized on a website");
+if (window.mbNtp || document.getElementById("axis-hills")) throw Error("New Tab initialized on a website");
 window.mb.update(s);
 const first = window.mbNtp;
 if (!first || document.getElementById("ntp-query").hidden) throw Error("New Tab did not initialize");
 window.mb.update(s);
+if (document.querySelectorAll("#axis-hills use").length !== 63) throw Error("New Tab artwork missing or duplicated");
 if (window.mbNtp !== first) throw Error("New Tab initialized twice");
 });
 await page.waitForTimeout(300);

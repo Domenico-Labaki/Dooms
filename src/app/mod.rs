@@ -1052,10 +1052,10 @@ impl Browser {
         let switches = beside.map_or_else(|| config.engine_switches(), |b| b.engine_switches);
         // A restart for an update shows the window as it was.
         let maximized = session.restart && session.maximized;
-        // Create the shared engine first, then navigate the foreground tab before
-        // the shell. Neither navigation waits for the other to finish.
+        // Linux prioritizes the page. WebView2 can start the hidden shell while
+        // creating the tab controller, reducing contention during page load.
         let starting_web = is_web(&first_url);
-        let page_first = cfg!(any(windows, target_os = "linux"))
+        let single_web_start = cfg!(any(windows, target_os = "linux"))
             && beside.is_none() && launch_urls.len() <= 1 && starting_web;
         let mut views = Views::new(
             target,
@@ -1078,7 +1078,7 @@ impl Browser {
                 Rc::new(move || blocker.native_filter())
             },
             beside.map(|b| &b.views),
-            page_first,
+            single_web_start,
             |window| {
                 let proxy = proxy.clone();
                 adblock.on_loaded(move || {
@@ -1086,7 +1086,7 @@ impl Browser {
                 });
                 // Overlap the existing worker with the first controller. Keep
                 // internal pages and paused sites lazy. load() is idempotent.
-                if cfg!(target_os = "linux") && page_first && !adblock.is_inactive_on(&first_url) {
+                if cfg!(target_os = "linux") && single_web_start && !adblock.is_inactive_on(&first_url) {
                     adblock.load();
                 }
             },
@@ -1230,7 +1230,7 @@ impl Browser {
         browser.watch_first_use();
         browser.show_wallpaper();
         browser.open_first_tabs(session, launch_urls);
-        if page_first {
+        if cfg!(target_os = "linux") && single_web_start {
             browser.views.chrome().load_url(&InternalPage::Chrome.load_url())?;
         }
         browser.start_updates();

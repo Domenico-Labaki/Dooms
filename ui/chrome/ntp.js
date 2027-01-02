@@ -5,6 +5,8 @@ window.axisInitNewTab = function () {
   "use strict";
   if (window.mbNtp) return;
 
+  var landscape = document.getElementById("axis-landscape");
+  if (landscape) landscape.replaceWith(landscape.content);
   var MB = window.MB;
   var NT = MB.newTab;
   var $ = function (id) { return document.getElementById(id); };

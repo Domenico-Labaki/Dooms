@@ -508,6 +508,36 @@ fn respond(
     })
 }
 
+type StartupResponse = Response<Cow<'static, [u8]>>;
+
+/// Unpack the Windows shell during WebView2 controller creation. A matching
+/// request consumes its receiver even on a miss, so late work is discarded.
+pub(crate) fn prepare_shell(language: String) -> impl Fn(&str, &str) -> Option<StartupResponse> {
+    let page = InternalPage::Chrome;
+    let mut jobs = Vec::new();
+    let slots = ["/", "/app.js"].map(|path| {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        jobs.push((path, send));
+        (load_url_for(page.host(), path), std::sync::Mutex::new(Some(receive)))
+    });
+    let lang = language.clone();
+    let _ = std::thread::Builder::new().name("axis-shell".into()).spawn(move || {
+        for (path, send) in jobs {
+            if let Some((body, mime)) = asset(Some(page), path, &lang) {
+                let _ = send.send(respond(Some(page), StatusCode::OK, mime, body));
+            }
+        }
+    });
+    move |uri, current| {
+        let (_, slot) = slots.iter().find(|(url, _)| url == uri)?;
+        let receiver = slot.try_lock().ok()?.take()?;
+        if current != language {
+            return None;
+        }
+        receiver.try_recv().ok()
+    }
+}
+
 /// Serve a request made to the internal scheme. Stateless and thread-safe, so
 /// the same handler can be registered once on a shared web context.
 pub fn handle(request: &Request<Vec<u8>>, lang: &str) -> Response<Cow<'static, [u8]>> {
@@ -712,6 +742,23 @@ mod tests {
     fn get(url: &str) -> Response<Cow<'static, [u8]>> {
         let req = Request::builder().uri(url).body(Vec::new()).unwrap();
         handle(&req, "en")
+    }
+
+    #[test]
+    fn startup_assets_are_one_shot_and_scoped_to_the_shell_and_language() {
+        let ready = prepare_shell("en".to_owned());
+        let html = InternalPage::Chrome.load_url();
+        let script = load_url_for("chrome", "/app.js");
+        assert!(ready(&load_url_for("settings", "/app.js"), "en").is_none());
+        assert!(ready(&format!("{script}?other"), "en").is_none());
+        assert!(ready(&script, "fr").is_none());
+        assert!(ready(&script, "en").is_none());
+        let normal = get(&html);
+        // The controller can win the race. Both paths must have identical CSP and body.
+        let response = ready(&html, "en").unwrap_or_else(|| get(&html));
+        assert_eq!(response.headers(), normal.headers());
+        assert_eq!(response.body(), normal.body());
+        assert!(ready(&html, "en").is_none());
     }
 
     #[test]
