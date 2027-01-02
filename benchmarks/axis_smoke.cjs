@@ -4,9 +4,17 @@ const {spawn} = require("node:child_process");
 const {once} = require("node:events");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const assert = require("node:assert/strict");
-let privateReport;
+let privateReport, slowImage;
 const server = require("node:http").createServer((req,res) => {
+  // Keep the first navigation unfinished until the sidebar has rendered.
+  if(req.url==="/pending.svg") {
+    slowImage=res;
+    return;
+  }
   res.setHeader("Content-Type","text/html");
+  if(req.url==="/session" && !slowImage) {
+    return res.end('<title>Axis fixture</title><img src="/pending.svg"><iframe src="/embedded" width="480" height="320"></iframe>');
+  }
   if(req.url.startsWith("/report/")) privateReport=req.url;
   if(req.url==="/private") return res.end("<script>fetch('/report/'+(localStorage.getItem('main')||'empty'))</script>");
   res.end(req.url === "/embedded" ? '<video width="400" loop></video>' :
@@ -64,6 +72,13 @@ let url;
     const chrome=await until(async()=>{
       for(const p of browser.contexts().flatMap(c=>c.pages()))if(await p.locator("#axis-player").count())return p;
     });
+    const image=await until(()=>slowImage);
+    await chrome.locator("#new-tab").waitFor({state:"visible",timeout:5000});
+    assert.notEqual(await page.evaluate(()=>document.readyState),"complete");
+    image.writeHead(200,{"Content-Type":"image/svg+xml"});
+    image.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+    await page.waitForLoadState("load");
+    console.log("PASS sidebar starts while a page resource is stalled");
     const frame=await until(()=>page.frames().find(f=>f.url().endsWith("/embedded")));
     await frame.evaluate(async()=>{
       const video=document.querySelector("video");

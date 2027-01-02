@@ -330,7 +330,7 @@ pub struct Views {
     text_color: (u8, u8, u8),
     chrome_shown: bool,
     // Keep WebView2 from compositing a blank full-window sidebar behind a
-    // starting website. The shell still loads immediately and sends Ready.
+    // starting website. The first Ready makes the shell visible.
     chrome_starting: bool,
     /// Whether the top bar covers the window with the New Tab page.
     shows_new_tab: bool,
@@ -659,7 +659,7 @@ impl Views {
                     // The top bar never navigates anywhere else.
                     .with_navigation_handler(|url| protocol::page_of(&url) == Some(InternalPage::Chrome))
                     .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
-                let builder = if cfg!(target_os = "linux") && single_web_start {
+                let builder = if single_web_start {
                     builder
                 } else {
                     builder.with_url(InternalPage::Chrome.load_url())

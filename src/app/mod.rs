@@ -660,6 +660,7 @@ pub struct Browser {
     full_screen: FullScreen,
     maximized: bool,
     chrome_ready: bool,
+    shell_deadline: Option<Instant>,
     chrome_dirty: bool,
     media_started: bool,
     downloads_dirty: bool,
@@ -1052,8 +1053,7 @@ impl Browser {
         let switches = beside.map_or_else(|| config.engine_switches(), |b| b.engine_switches);
         // A restart for an update shows the window as it was.
         let maximized = session.restart && session.maximized;
-        // Linux prioritizes the page. WebView2 can start the hidden shell while
-        // creating the tab controller, reducing contention during page load.
+        // On a single web launch, let the foreground page navigate first.
         let starting_web = is_web(&first_url);
         let single_web_start = cfg!(any(windows, target_os = "linux"))
             && beside.is_none() && launch_urls.len() <= 1 && starting_web;
@@ -1191,6 +1191,7 @@ impl Browser {
             full_screen: FullScreen::default(),
             maximized,
             chrome_ready: false,
+            shell_deadline: None,
             chrome_dirty: true,
             media_started: false,
             downloads_dirty: false,
@@ -1230,7 +1231,14 @@ impl Browser {
         browser.watch_first_use();
         browser.show_wallpaper();
         browser.open_first_tabs(session, launch_urls);
-        if cfg!(target_os = "linux") && single_web_start {
+        if cfg!(windows)
+            && single_web_start
+            && browser.tabs.active().is_some_and(|t| is_web(&t.url) && browser.views.has_view(t.id))
+        {
+            // Do not compete with the first burst of page resources. Slow or
+            // offline sites must never hold up the controls indefinitely.
+            browser.shell_deadline = Some(Instant::now() + Duration::from_millis(100));
+        } else if single_web_start {
             browser.views.chrome().load_url(&InternalPage::Chrome.load_url())?;
         }
         browser.start_updates();
@@ -2737,7 +2745,16 @@ impl Browser {
         }
     }
 
+    fn start_pending_shell(&mut self) {
+        if self.shell_deadline.take().is_some()
+            && let Err(error) = self.views.chrome().load_url(&InternalPage::Chrome.load_url())
+        {
+            tracing::error!("could not start browser interface: {error}");
+        }
+    }
+
     fn shortcut(&mut self, action: Shortcut) {
+        self.start_pending_shell();
         let active = self.tabs.active_id();
         if self.app.is_some() && !crate::webapps::has_command(action) {
             return;
@@ -3154,6 +3171,9 @@ impl Browser {
     }
 
     fn on_page_load(&mut self, tab: TabId, finished: bool, url: &str) {
+        if finished {
+            self.start_pending_shell();
+        }
         self.revoke_page(tab);
         if self.tabs.get(tab).is_none() {
             return self.parked_load(tab, url, finished);
@@ -5930,6 +5950,13 @@ impl Browser {
             });
         };
 
+        if let Some(at) = self.shell_deadline {
+            if now >= at {
+                self.start_pending_shell();
+            } else {
+                push_deadline(at);
+            }
+        }
         if !platform::POWER_EVENTS && self.power_watch.is_some() && self.power_status.has_battery {
             if now >= self.next_power_check {
                 self.refresh_power_status();
