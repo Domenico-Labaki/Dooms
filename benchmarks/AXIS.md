@@ -1,6 +1,38 @@
-# Windows qualification for Axis
+# Axis performance and qualification
 
-The measurements below describe earlier Windows candidates. Each revision needs a new comparison. See the candidate draft for current results. Linux and macOS require independent measurements.
+## Startup at 1bda9b0
+
+The [portable ZIP](https://github.com/Domenico-Labaki/axis/actions/runs/53216286183/job/164796368655) met the 5% startup target on repeat. The first simple run exceeded it by 0.77 percentage points. [Linux](https://github.com/Domenico-Labaki/axis/actions/runs/53215129373/job/164792698763) met the target. Windows page load remains over budget.
+
+### Median startup in milliseconds
+
+| Build and page | Gunwale | Axis | Change |
+| --- | ---: | ---: | ---: |
+| Windows portable, simple | 644.715 | 681.910 | +5.77% |
+| Windows portable, heavy | 656.255 | 687.040 | +4.69% |
+| Windows repeat, simple | 660.540 | 674.355 | +2.09% |
+| Windows repeat, heavy | 660.110 | 671.375 | +1.71% |
+| Windows local, simple | 936.000 | 858.765 | −8.25% |
+| Windows local, heavy | 1010.935 | 967.040 | −4.34% |
+| Linux hosted | 186.640 | 195.705 | +4.86% |
+
+[Individual measurements](results/startup-1bda9b0.json) compare unchanged Gunwale e25ee31 with Axis. The local Windows and hosted Linux tests used 64dd3bb. [Only a test assertion changed](https://github.com/Domenico-Labaki/axis/compare/64dd3bb...1bda9b0) before packaging. Each Windows row uses 20 fresh-profile pairs with alternating launch order on Windows 11, WebView2 159.0.4402.78, Balanced power and bundled filtering. Startup ends at first contentful paint. A package download overlapped the first portable run and provenance verification overlapped the repeat. Treat these as separate observations. The differences between runs cannot be attributed to any single cause.
+
+Linux used 12 alternating fresh-profile pairs and measured launch through a loopback callback after two animation frames. Compare within a platform. Median process-tree RSS rose from 353.69 to 365.72 MiB. Median idle CPU was 0.333% for both.
+
+### Windows navigation to load
+
+The page's navigation clock starts later and ends at load. These times overlap startup and cannot be added to it.
+
+| Series | Simple, Gunwale → Axis (ms) | Heavy, Gunwale → Axis (ms) |
+| --- | --- | --- |
+| Portable | 60.65 → 64.30 (+6.02%) | 87.60 → 89.30 (+1.94%) |
+| Repeat | 42.30 → 51.60 (+21.99%) | 73.90 → 83.95 (+13.60%) |
+| Local | 61.75 → 101.05 (+63.64%) | 166.45 → 134.95 (−18.92%) |
+
+Linux starts navigation earlier and overlaps filter preparation with controller startup. Windows avoids compositing an empty shell while the sidebar initializes. Default favorite icons ship inline and new tab initialization waits until first use. The browser keeps filtering, media and session features enabled.
+
+Two earlier Windows comparisons at eac5a63 timed out waiting for heavy-page reports. Simple startup was about +7% local and +20.4% packaged. The loopback server now accepts a larger connection backlog for both browsers. All reported candidate series completed. Recheck on an idle desktop with the commands below before treating the Windows margin as consistent.
 
 ## Startup profiling
 
