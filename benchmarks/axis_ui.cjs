@@ -35,7 +35,15 @@ const favorites=['Wikipedia','GitHub','YouTube','Hacker News'].map((title,i)=>({
 const ntp={prefs:{page:'custom',backgroundMode:'solid',showBrand:true,showSearch:true,showLinks:false},engines:[{name:'Google',engine:'google',on:true}],quickLinks:favorites};
 window.s={appearance,customWindowControls:true,chromeHeight:44,sidebarWidth:224,spaces,spaceId:1,tabs,activeId:3,groups:[{name:'Computer Networks',id:1,color:'gray'}],bookmarksBar,folders,favorites,newTab:ntp,downloads:{visible:true,active:0},url:'axis://newtab',security:'internal'};
 // Start with a website, then exercise the first and subsequent New Tab renders.
+const topBar = document.getElementById("top");
+const originalScroll = Element.prototype.scrollIntoView;
+let synchronousScroll = false;
+Element.prototype.scrollIntoView = function () { synchronousScroll = true; };
+Object.defineProperty(topBar, "offsetHeight", {configurable:true, get() { throw Error("Forced initial toolbar layout"); }});
 window.mb.update({...s,newTab:null,url:tabs[0].url,activeId:1,security:"secure"});
+delete topBar.offsetHeight;
+Element.prototype.scrollIntoView = originalScroll;
+if (synchronousScroll) throw Error("Initial scroll must wait for the first frame");
 if (window.mbNtp || document.getElementById("axis-hills")) throw Error("New Tab initialized on a website");
 window.mb.update(s);
 const first = window.mbNtp;

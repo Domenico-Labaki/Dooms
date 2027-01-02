@@ -969,6 +969,10 @@
   }
 
   function update(next) {
+    // On the initial website render there is no previous tab to transition
+    // from. Batch scrolling with the space switcher's frame instead of forcing
+    // layout while the toolbar and the sidebar are still being populated.
+    var firstWeb = !state && !next.newTab && !next.app;
     state = next;
     MB.applyAppearance(state.appearance);
     var root = document.documentElement;
@@ -1017,7 +1021,7 @@
     if (state.app) renderApp(state.app);
     var tabChanged = state.activeId !== addressTab;
     // The page changes at once, and so does the bar.
-    if (tabChanged) root.dataset.switching = "";
+    if (tabChanged && !firstWeb) root.dataset.switching = "";
     syncAddress();
     renderTabs();
     renderToolbar();
@@ -1028,7 +1032,12 @@
     // Last, so the strip already has its final width.
     if (state.activeId !== lastActiveId) {
       lastActiveId = state.activeId;
-      revealActiveTab();
+      if (firstWeb) {
+        var initialId = state.activeId;
+        requestAnimationFrame(function () {
+          if (state.activeId === initialId) revealActiveTab();
+        });
+      } else revealActiveTab();
     }
     scheduleTitlebarMetrics();
     if (state.newTab && !window.mbNtp) window.axisInitNewTab();
@@ -1043,7 +1052,7 @@
         newTabLeaves = setTimeout(leaveNewTab, 300);
       }
     }
-    if (tabChanged) {
+    if (tabChanged && !firstWeb) {
       void els.top.offsetHeight; // applies the new colours before the transitions return
       delete root.dataset.switching;
     }
