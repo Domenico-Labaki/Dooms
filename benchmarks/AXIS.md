@@ -1,5 +1,32 @@
 # Axis performance and qualification
 
+## Windows startup and page load at 01aa887
+
+[Portable build](https://github.com/Domenico-Labaki/axis/actions/runs/53230890519/job/164843456773) · [Raw measurements](results/windows-01aa887.json)
+
+Across 80 Windows pairs per page against Gunwale, median launch to first paint was +2.96% simple and +3.70% heavy. Navigation to full load was −0.71% simple and +1.08% heavy. The combined medians met the 5% budget. Two of eight individual comparisons exceeded it on the heavy page, with +5.94% load in the first run and +8.00% startup in the repeat. Consistency remains open.
+
+Medians in milliseconds. A positive delta means Axis took longer. Compare each metric against the same workload and series. Launch to first contentful paint and navigation to the end of the load event overlap.
+
+| Series | Page | First paint, Gunwale → Axis | Delta | Full load, Gunwale → Axis | Delta |
+| --- | --- | ---: | ---: | ---: | ---: |
+| First | Simple | 616.735 → 632.715 | +2.59% | 34.30 → 33.40 | −2.62% |
+| First | Heavy | 613.700 → 630.665 | +2.76% | 57.20 → 60.60 | **+5.94%** |
+| Repeat | Simple | 606.480 → 625.680 | +3.17% | 39.35 → 36.85 | −6.35% |
+| Repeat | Heavy | 589.610 → 636.755 | **+8.00%** | 96.20 → 71.20 | −25.99% |
+| Combined | Simple | 612.305 → 630.405 | +2.96% | 35.30 → 35.05 | −0.71% |
+| Combined | Heavy | 611.420 → 634.055 | +3.70% | 64.85 → 65.55 | +1.08% |
+
+Combined rows pool all 80 observations per browser and page. The two runs remain separate checks. At the 90th percentile, simple startup was 641.83 → 658.44 ms and heavy was 688.90 → 702.97 ms. At the 95th percentile those were 662.23 → 703.81 ms and 713.38 → 742.62 ms. These nearest-rank percentiles describe slower launches. They do not replace the median budget.
+
+Each series alternates launch order for 40 pairs per workload against unchanged Gunwale e25ee31. Both browsers use disposable profiles on the same Windows 11 machine with WebView2 159.0.4402.78, Balanced power, hardware acceleration and bundled blocking enabled. The input pages and reporting script are unchanged. Package verification finished before timing. No samples were removed. These measurements cover local fixtures on one machine. They cannot predict latency on remote sites.
+
+On single-site Windows startup the shell stays hidden until ready. Its navigation starts on page completion, the first shortcut, or the event loop’s 100 ms deadline, whichever comes first. A site cannot keep the controls waiting indefinitely. This can defer sidebar loading by up to 100 ms. Internal pages and new tabs start immediately. The stalled-resource smoke test waits for a visible New Tab button before releasing the page’s image. A short-lived worker prepares the two embedded resources for the shell. The protocol handler takes each response once, only for its exact URL and language. A miss immediately uses normal serving. The first website render queues tab scrolling with the Space switcher and skips the forced style flush used when switching tabs. New-tab artwork is instantiated on demand. Blocking and privacy checks stay on the request path.
+
+### Earlier experiments
+
+The local hidden shell reduced load time but missed heavy startup (+7.19%). Preparing shell resources improved local startup to −0.14% simple and +1.82% heavy. Moving Windows blocker initialization earlier regressed simple startup (+8.56%) and was reverted. The intermediate caff58e portable ZIP met startup in both 20-pair comparisons but missed simple load on repeat (+6.69%). At 86a1ca4, batching layout alone still missed heavy startup in both larger runs (+7.49% and +7.83%). A local trial of the bounded start beat Gunwale in all four medians. These earlier samples are included separately.
+
 ## Startup at 1bda9b0
 
 The [portable ZIP](https://github.com/Domenico-Labaki/axis/actions/runs/53216286183/job/164796368655) met the 5% startup target on repeat. The first simple run exceeded it by 0.77 percentage points. [Linux](https://github.com/Domenico-Labaki/axis/actions/runs/53215129373/job/164792698763) met the target. Windows page load remains over budget.
@@ -40,10 +67,10 @@ Use the unchanged Gunwale reference and a fresh extraction of the candidate port
 
 ```powershell
 python benchmarks/axis_desktop.py bench $gunwale $axis --cases simple,heavy --runs 12 --timing-only --phases
-python benchmarks/axis_desktop.py bench $gunwale $axis --cases simple,heavy --runs 20 --timing-only
+python benchmarks/axis_desktop.py bench $gunwale $axis --cases simple,heavy --runs 40 --timing-only
 ```
 
-On Windows a single web launch starts page navigation before loading the sidebar document. Both requests are issued during window creation, without waiting for a response from the website. The new tab screen and internal pages still load the browser interface immediately. Check a slow or offline site, restored tabs and the new tab screen when changing startup. Compare the median process launch to first paint and the median navigation to load separately for each page. The maximum overhead is 5% per metric.
+On Windows a single web launch starts page navigation before loading the sidebar document. Check the 100 ms fallback by running the stalled-resource test in axis_smoke.cjs. The new tab screen and internal pages still load the browser interface immediately. Check a slow or offline site, restored tabs and the new tab screen when changing startup. Compare the median process launch to first paint and the median navigation to load separately for each page. The maximum overhead is 5% per metric.
 
 ## Earlier development preview
 
